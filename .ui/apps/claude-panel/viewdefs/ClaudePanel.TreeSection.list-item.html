@@ -1,0 +1,10 @@
+<template>
+  <div class="tree-section">
+    <div class="section-header" ui-action="toggle()">
+      <sl-icon name="chevron-down" class="section-icon" ui-class-collapsed="isCollapsed()"></sl-icon>
+      <span class="section-name" ui-value="name"></span>
+      <span class="section-count" ui-value="itemCount()"></span>
+    </div>
+    <div class="section-items" ui-class-hidden="isCollapsed()" ui-view="items?wrapper=lua.ViewList"></div>
+  </div>
+</template>

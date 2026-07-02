@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- macOS launchd schedule: runs the scraper every day at 08:30 local time.
+     Install:
+       cp com.optimized.jobscraper.plist ~/Library/LaunchAgents/
+       launchctl load ~/Library/LaunchAgents/com.optimized.jobscraper.plist
+     (the install_schedule.sh helper does this for you and fixes the path)      -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.optimized.jobscraper</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>__PROJECT_DIR__/run_daily.sh</string>
+    </array>
+
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>8</integer>
+        <key>Minute</key>
+        <integer>30</integer>
+    </dict>
+
+    <key>StandardOutPath</key>
+    <string>__PROJECT_DIR__/data/launchd.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>__PROJECT_DIR__/data/launchd.err.log</string>
+
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>

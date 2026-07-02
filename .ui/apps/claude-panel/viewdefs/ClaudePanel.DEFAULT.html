@@ -1,0 +1,179 @@
+<template>
+  <style>
+    /* Theme variables come from /themes/*.css - don't override here */
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: var(--term-bg);
+      color: var(--term-text);
+    }
+
+    .claude-panel-root {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      font-family: var(--term-sans);
+      background: var(--term-bg);
+    }
+
+    .main-content {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* Main panel */
+    .left-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: var(--term-bg-panel);
+    }
+
+    .panel-header {
+      padding: 16px;
+      border-bottom: 1px solid var(--term-border);
+      background: var(--term-bg-elevated);
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-family: var(--term-mono);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      color: var(--term-text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .quick-actions {
+      display: flex;
+      gap: 8px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--term-border);
+      background: var(--term-bg-elevated);
+    }
+
+    .quick-actions sl-button {
+      flex: 1;
+      font-family: var(--term-mono);
+      font-size: 11px;
+    }
+
+    .status-section {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--term-border);
+      background: var(--term-bg-elevated);
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      font-size: 12px;
+      font-family: var(--term-mono);
+    }
+
+    .status-label {
+      color: var(--term-text-dim);
+    }
+
+    .status-value {
+      color: var(--term-text);
+      font-weight: 500;
+    }
+
+    .tree-sections {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--term-bg);
+    }
+
+    /* Tree section styles */
+    .tree-section {
+      border-bottom: 1px solid var(--term-border);
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      padding: 10px 16px;
+      cursor: pointer;
+      user-select: none;
+      background: var(--term-bg-panel);
+      transition: background 0.15s;
+    }
+
+    .section-header:hover {
+      background: var(--term-bg-hover);
+    }
+
+    .section-icon {
+      margin-right: 8px;
+      color: var(--term-text-dim);
+      transition: transform 0.2s;
+    }
+
+    .section-icon.collapsed {
+      transform: rotate(-90deg);
+    }
+
+    .section-name {
+      flex: 1;
+      font-family: var(--term-mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--term-text);
+    }
+
+    .section-count {
+      font-family: var(--term-mono);
+      font-size: 11px;
+      color: var(--term-text-muted);
+    }
+
+    .section-items {
+      background: var(--term-bg);
+    }
+
+    /* Shoelace component styling is handled by theme CSS — don't override here */
+
+    .hidden { display: none; }
+    .hidden.showing { display: block; }
+  </style>
+
+  <div class="claude-panel-root" ui-code="jsCode">
+    <div class="main-content">
+      <div class="left-panel sidebar-panel">
+        <div class="panel-header">
+          <h2>Claude Panel</h2>
+        </div>
+        <div class="quick-actions">
+          <sl-button size="small" ui-action="commitAction()">Commit</sl-button>
+          <sl-button size="small" ui-action="testAction()">Test</sl-button>
+          <sl-button size="small" ui-action="buildAction()">Build</sl-button>
+        </div>
+        <div class="status-section">
+          <div class="status-row">
+            <span class="status-label">Status</span>
+            <span class="status-value" ui-value="status"></span>
+          </div>
+          <div class="status-row">
+            <span class="status-label">Branch</span>
+            <span class="status-value" ui-value="branch"></span>
+          </div>
+          <div class="status-row">
+            <span class="status-label">Changed</span>
+            <span class="status-value" ui-value="changedDisplay()"></span>
+          </div>
+        </div>
+        <div class="tree-sections" ui-view="sections?wrapper=lua.ViewList"></div>
+      </div>
+    </div>
+  </div>
+  <script>document.getElementById('app-favicon').href='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgZmlsbD0iI0UwN0E0NyIgdmlld0JveD0iMCAwIDE2IDE2Ij4KICA8cGF0aCBkPSJNNSA4YTEgMSAwIDEgMS0yIDAgMSAxIDAgMCAxIDIgMG00IDBhMSAxIDAgMSAxLTIgMCAxIDEgMCAwIDEgMiAwbTMgMWExIDEgMCAxIDAgMC0yIDEgMSAwIDAgMCAwIDIiLz4KICA8cGF0aCBkPSJtMi4xNjUgMTUuODAzLjAyLS4wMDRjMS44My0uMzYzIDIuOTQ4LS44NDIgMy40NjgtMS4xMDVBOSA5IDAgMCAwIDggMTVjNC40MTggMCA4LTMuMTM0IDgtN3MtMy41ODItNy04LTctOCAzLjEzNC04IDdjMCAxLjc2Ljc0MyAzLjM3IDEuOTcgNC42YTEwLjQgMTAuNCAwIDAgMS0uNTI0IDIuMzE4bC0uMDAzLjAxMWExMSAxMSAwIDAgMS0uMjQ0LjYzN2MtLjA3OS4xODYuMDc0LjM5NC4yNzMuMzYyYTIyIDIyIDAgMCAwIC42OTMtLjEyNW0uOC0zLjEwOGExIDEgMCAwIDAtLjI4Ny0uODAxQzEuNjE4IDEwLjgzIDEgOS40NjggMSA4YzAtMy4xOTIgMy4wMDQtNiA3LTZzNyAyLjgwOCA3IDYtMy4wMDQgNi03IDZhOCA4IDAgMCAxLTIuMDg4LS4yNzIgMSAxIDAgMCAwLS43MTEuMDc0Yy0uMzg3LjE5Ni0xLjI0LjU3LTIuNjM0Ljg5M2ExMSAxMSAwIDAgMCAuMzk4LTIiLz4KPC9zdmc+Cg=='</script>
+</template>

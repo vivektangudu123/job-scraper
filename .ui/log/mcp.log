@@ -1,0 +1,7 @@
+2026/07/02 20:37:20 [v0] Backend socket listening on /tmp/ui.sock
+2026/07/02 20:37:20 [v0] HTTP server listening on http://127.0.0.1:56733
+2026/07/02 20:37:20 [v0] Serving site from directory: .ui/html
+2026/07/02 20:37:20 Publisher listening on localhost:25283
+2026/07/02 20:37:20 [v0] Created Lua session 1 with isolated state
+2026/07/02 20:37:20 [v0] CREATED ROOT LUA VARIABLE id=1, type=MCP
+2026/07/02 20:37:20 [v0] HTTP server listening on port 56734 (/variables, /state, /wait, /api/*)

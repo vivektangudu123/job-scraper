@@ -1,0 +1,157 @@
+# ── Job scraper configuration ───────────────────────────────────────────────
+# Edit these to change what gets searched. After editing, just re-run the
+# scraper (or wait for the daily schedule).
+
+# Search keywords — each is searched separately on every source.
+keywords:
+  - "SDE-1"
+  - "Software Engineer"
+  - "Associate Software Engineer"
+  - "Python Developer"
+  - "Backend Developer"
+  - "C++ Developer"
+  - "AWS Engineer"
+  - "Embedded Software Engineer"
+
+# Cities (India). Each keyword is searched in each location.
+locations:
+  - "Bengaluru, Karnataka, India"
+  - "Hyderabad, Telangana, India"
+
+# Only keep jobs posted within this many hours (24 = last day → true "daily").
+posted_within_hours: 24
+
+# Sources to scrape. LinkedIn's public guest endpoint is the reliable backbone.
+# Indeed and Naukri are best-effort — they aggressively block bots and may
+# return nothing on some days. The scraper degrades gracefully if so.
+sources:
+  linkedin: true
+  indeed: true
+  naukri: true
+
+# Max result pages to pull per keyword+location per source (politeness/safety).
+max_pages: 3
+
+# Seconds to wait between HTTP requests (be polite, avoid rate-limit blocks).
+request_delay_seconds: 2.0
+
+# Drop jobs whose title contains any of these (case-insensitive) — filters noise.
+title_blocklist:
+  - "intern"
+  - "internship"
+
+# ── Experience-level filter ─────────────────────────────────────────────────
+# Keep only entry-level / SDE-1 / 1+ to 2+ years roles. Works in two layers:
+#  1) Title rules (cheap): drop senior titles, keep explicit junior titles.
+#  2) For ambiguous titles (e.g. plain "Software Engineer"), fetch the LinkedIn
+#     job detail page and check its "Seniority level" + years-of-experience.
+experience_filter:
+  enabled: true
+  max_years: 2                 # keep roles needing at most this many years
+  # Titles containing any of these are kept immediately (no detail fetch).
+  include_title_keywords:
+    ["sde-1", "sde 1", "sde i", "sde-i", "sde1", "junior", "jr.", "jr ",
+     "associate", "graduate", "trainee", "entry level", "entry-level",
+     "fresher", "0-1", "0-2", "1-2", "campus", "engineer 1", "engineer i",
+     "developer 1", "developer i", "sde 1", "new grad", "new graduate", "early career"]
+  # Titles containing any of these are dropped immediately.
+  exclude_title_keywords:
+    ["senior", "sr.", "sr ", "staff", "lead ", " lead", "principal",
+     "architect", "manager", "director", "head of", "sde-2", "sde 2", "sde2",
+     "sde ii", "sde-3", "sde 3", "sde3", "sde iii", " ii ", " iii ", "vp ", "expert",
+     "sde 4", "sde-4", "sde4", "engineer 2", "engineer 3", "engineer 4",
+     "developer 2", "developer 3", "developer 4", "engineer ii", "engineer iii"]
+  # LinkedIn "Seniority level" values we ACCEPT for ambiguous titles.
+  allowed_seniority: ["Entry level", "Associate"]
+  # LinkedIn "Seniority level" values we REJECT. (Other values like
+  # "Not Applicable" are treated as unknown → fall back to years-in-description.)
+  reject_seniority: ["Mid-Senior level", "Director", "Executive"]
+  fetch_seniority: true        # fetch detail pages to confirm ambiguous titles
+  keep_ambiguous: false        # if we still can't confirm level, drop it (strict)
+  max_detail_fetches: 450      # safety cap on detail-page fetches per run
+  detail_delay_seconds: 1.0    # delay between detail-page fetches
+
+# ── AWS certification override ──────────────────────────────────────────────
+# Keep ANY job whose title or description requires/mentions an AWS certification,
+# regardless of experience level. This is an OR on top of the experience filter.
+aws_cert_filter:
+  enabled: true
+  keywords:
+    ["aws certified", "aws certification", "aws certificate",
+     "certified solutions architect", "solutions architect associate",
+     "aws cloud practitioner", "certified developer associate",
+     "certified sysops", "aws certified developer", "aws certified solutions"]
+  # A senior-titled job is only worth fetching (to check for an AWS-cert
+  # requirement) if its title hints at cloud/AWS work. This avoids a wasted
+  # detail fetch on every "Senior Software Engineer" role.
+  title_hints:
+    ["aws", "cloud", "devops", "sre", "site reliability", "infrastructure",
+     "platform", "kubernetes", "terraform", "solutions architect", "cloudops"]
+
+# ── Company career sites ────────────────────────────────────────────────────
+# Scrape jobs straight from company career portals (in addition to the job
+# boards above). NVIDIA & Target run on Workday (reliable). Microsoft has a
+# public careers API (works from your machine; may be blocked in some sandboxes).
+# eBay (Phenom) and Qualcomm (Eightfold) are best-effort — their public APIs are
+# locked/erratic and may return nothing; the run degrades gracefully.
+companies:
+  enabled: true
+  # Workday-based (reliable):
+  nvidia: true
+  target: true
+  intel: true
+  adobe: true
+  # Public API (reliable):
+  amazon: true
+  microsoft: true   # works on your machine; may fail in sandboxed networks
+  ti: true          # Texas Instruments — Bengaluru (Oracle Recruiting Cloud); ~126 India jobs
+  # Greenhouse public boards (reliable) — fans out over a curated list of
+  # companies in jobscraper/sources/companies.py (GREENHOUSE). The
+  # my.greenhouse.io aggregator itself needs a login, so we use each company's
+  # public board API instead. Ask Claude to add/remove companies.
+  greenhouse: true
+  # Lever public boards (reliable) — curated list in companies.py (LEVER),
+  # includes India companies (CRED, Meesho, Mindtickle, Zeta). Same model as
+  # Greenhouse. Ask Claude to add/remove companies.
+  lever: true
+  # Best-effort (public APIs locked — usually return nothing):
+  ebay: true
+  qualcomm: true
+  # NOT yet supported (need iCIMS / custom / headless-browser integrations):
+  #   Visa (Workday tenant 422), Arm (iCIMS), Apple (custom), Cisco (Phenom),
+  #   Samsung (fragmented), Google (public API retired).
+  # Many of these still surface via the LinkedIn source. Ask Claude to add one.
+  # Keep only company jobs whose location contains one of these (case-insensitive).
+  # (Your two cities; remove these / add "india" to widen to all-India.)
+  location_filter: ["bengaluru", "bangalore", "hyderabad"]
+  # Country appended to Workday searchText to scope results (NVIDIA, Target).
+  workday_country: "India"
+  # Location strings passed to the APIs that take one.
+  microsoft_location: "India"
+  qualcomm_location: "India"
+  # Keywords used for company searches (kept short — these portals search broadly).
+  keywords: ["software engineer", "python", "backend", "c++", "aws", "cloud"]
+  max_per_company: 60
+
+# Remote-job aggregator boards (separate from company career sites above).
+# RemoteOK + Remotive are reliable public JSON APIs and include a job
+# description, so the experience filter trims them to entry-level for free.
+# Wellfound + YC are best-effort: their public endpoints are auth/bot-gated
+# (HTTP 403 / 406), so they usually return nothing — those roles still surface
+# via LinkedIn and the company Greenhouse/Lever boards.
+boards:
+  enabled: true
+  remoteok: true
+  remotive: true
+  wellfound: true   # best-effort — Cloudflare/login-gated, usually empty
+  yc: true          # best-effort — Work-at-a-Startup needs login, usually empty
+  # Remote roles are kept only if open to one of these regions (case-insensitive).
+  # A blank/"worldwide"/"anywhere" candidate-location is always kept.
+  remote_regions: ["india", "asia", "worldwide", "anywhere", "global"]
+  # Keywords used to query Remotive's search API (RemoteOK returns the full feed).
+  keywords: ["software engineer", "python", "backend", "developer", "sde"]
+  max_per_board: 60
+
+# Write newly discovered jobs into the Frictionless job-tracker app as
+# "bookmarked" entries so they show up in the /ui dashboard.
+write_to_tracker: true

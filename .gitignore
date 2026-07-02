@@ -1,0 +1,12 @@
+venv/
+.env
+# Frictionless Job Tracker runtime data (your personal application pipeline) —
+# runtime state, not needed for the remote scraper. Kept out of version control.
+.ui/storage/
+# Ignore generated data, but DO track the seen-list so it persists across
+# remote runs (the daily GitHub Actions job commits it back each run).
+data/*
+!data/seen_jobs.json
+__pycache__/
+*.pyc
+.DS_Store

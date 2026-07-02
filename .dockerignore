@@ -1,0 +1,17 @@
+# Keep the build context small and the image clean.
+venv/
+.venv/
+data/
+.ui/
+.git/
+.github/
+__pycache__/
+**/__pycache__/
+*.pyc
+.env
+*.md
+*.log
+.DS_Store
+com.optimized.jobscraper.plist
+install_schedule.sh
+run_daily.sh

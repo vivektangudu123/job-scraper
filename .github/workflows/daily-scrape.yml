@@ -1,0 +1,67 @@
+name: Daily job scrape
+
+# Runs the scraper once a day in a container and emails the digest.
+# Cron is UTC. 03:00 UTC = 08:30 IST (matches the old local schedule).
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch: {} # lets you trigger a run manually from the Actions tab
+
+# Needed so the job can commit the updated seen-list back to the repo.
+permissions:
+  contents: write
+
+# Never run two scrapes at once (a manual run + the cron, say).
+concurrency:
+  group: daily-scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t jobscraper:latest .
+
+      - name: Run scraper
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+        run: |
+          mkdir -p data
+          docker run --rm \
+            -e SMTP_HOST -e SMTP_PORT -e SMTP_USER -e SMTP_PASS -e EMAIL_FROM -e EMAIL_TO \
+            -v "$PWD/data:/app/data" \
+            jobscraper:latest
+          # Files written inside the container are root-owned; reclaim them so
+          # git can add/commit the updated seen-list.
+          sudo chown -R "$USER" data
+
+      - name: Persist seen-list
+        run: |
+          if [[ -n "$(git status --porcelain data/seen_jobs.json)" ]]; then
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/seen_jobs.json
+            git commit -m "chore: update seen_jobs.json [skip ci]"
+            git push
+          else
+            echo "seen_jobs.json unchanged — nothing to commit."
+          fi
+
+      - name: Upload digest (for debugging)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest
+          path: data/digest.html
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,1214 @@
+<template>
+  <style>
+    .job-tracker {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--term-bg);
+      color: var(--term-text);
+      font-family: var(--term-mono);
+      position: relative;
+    }
+
+    .jt-view-content {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Header */
+    .jt-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      padding-right: 72px;
+      border-bottom: 3px solid var(--term-accent);
+      border-radius: 0 0 6px 0;
+      background: var(--term-bg-elevated);
+    }
+
+    .jt-header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .jt-header-title {
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--term-text);
+    }
+
+    /* Bookmarklet */
+    .jt-bookmarklet-toggle {
+      font-size: 0.7rem;
+      color: var(--term-text-dim);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .jt-bookmarklet-toggle:hover {
+      color: var(--term-accent);
+    }
+    .jt-bookmarklet-section {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      background: var(--term-bg);
+      border-bottom: 1px solid var(--term-border);
+    }
+    .jt-bookmarklet-hint {
+      font-size: 0.8rem;
+      color: var(--term-text-dim);
+    }
+    .jt-bookmarklet-link {
+      display: inline-block;
+      padding: 3px 12px;
+      background: var(--term-accent);
+      color: #fff;
+      border-radius: 4px;
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: grab;
+    }
+    .jt-bookmarklet-link:hover {
+      filter: brightness(0.9);
+    }
+
+    /* Filter bar */
+    .jt-filters {
+      display: flex;
+      gap: 8px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--term-border);
+    }
+
+    /* List view */
+    .jt-list-container {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .jt-list-header {
+      display: grid;
+      grid-template-columns: 2fr 2fr 1fr 80px;
+      gap: 8px;
+      padding: 8px 16px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--term-text-dim);
+      border-bottom: 1px solid var(--term-border);
+      background: var(--term-bg-elevated);
+    }
+
+    .jt-sort-header {
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.15s;
+    }
+
+    .jt-sort-header:hover {
+      color: var(--term-accent);
+    }
+
+    .jt-empty {
+      padding: 32px;
+      text-align: center;
+      color: var(--term-text-dim);
+    }
+
+    /* Detail view */
+    .jt-detail {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .jt-detail-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      padding-right: 72px;
+      border-bottom: 1px solid var(--term-border);
+      background: var(--term-bg-elevated);
+    }
+
+    .jt-header-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Attachment Warning Dialog */
+    .jt-warning-dialog::part(panel) {
+      background: var(--term-bg);
+      border: 1px solid var(--term-border);
+      border-top: 3px solid var(--term-accent);
+      border-radius: 4px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(224, 122, 71, 0.1);
+    }
+
+    .jt-warning-dialog::part(header) {
+      background: var(--term-bg-elevated);
+      border-bottom: 1px solid var(--term-border);
+      padding: 12px 16px;
+    }
+
+    .jt-warning-dialog::part(title) {
+      font-family: var(--term-mono);
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--term-accent);
+    }
+
+    .jt-warning-dialog::part(body) {
+      padding: 20px 16px;
+      background: var(--term-bg);
+    }
+
+    .jt-warning-dialog::part(footer) {
+      background: var(--term-bg-elevated);
+      border-top: 1px solid var(--term-border);
+      padding: 12px 16px;
+    }
+
+    .jt-warning-dialog::part(close-button) {
+      color: var(--term-text-dim);
+    }
+
+    .jt-warning-dialog::part(close-button):hover {
+      color: var(--term-text);
+    }
+
+    .jt-warning-content {
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+    }
+
+    .jt-warning-icon {
+      flex-shrink: 0;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--term-accent-dim);
+      border-radius: 50%;
+      color: var(--term-accent);
+      font-size: 1.25rem;
+    }
+
+    .jt-warning-text {
+      flex: 1;
+    }
+
+    .jt-warning-title {
+      font-family: var(--term-mono);
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--term-text);
+      margin-bottom: 6px;
+    }
+
+    .jt-warning-desc {
+      font-size: 0.85rem;
+      color: var(--term-text-dim);
+      line-height: 1.5;
+    }
+
+    .jt-dialog-footer {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    .jt-dialog-footer sl-button::part(base) {
+      font-family: var(--term-mono);
+      font-size: 0.8rem;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+
+    .jt-btn-cancel::part(base) {
+      background: transparent;
+      border: 1px solid var(--term-border);
+      color: var(--term-text-dim);
+    }
+
+    .jt-btn-cancel::part(base):hover {
+      background: var(--term-bg-elevated);
+      color: var(--term-text);
+      border-color: var(--term-text-dim);
+    }
+
+    .jt-btn-revert::part(base) {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #ef4444;
+    }
+
+    .jt-btn-revert::part(base):hover {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: rgba(239, 68, 68, 0.5);
+    }
+
+    .jt-btn-save::part(base) {
+      background: var(--term-accent);
+      border: 1px solid var(--term-accent);
+      color: #0a0a0f;
+      font-weight: 600;
+    }
+
+    .jt-btn-save::part(base):hover {
+      background: #f08a57;
+      border-color: #f08a57;
+    }
+
+    .jt-detail-info {
+      padding: 16px;
+      border-left: 4px solid var(--term-accent);
+      border-radius: 0 0 0 8px;
+      background: var(--term-bg-elevated);
+    }
+
+    .jt-detail-company {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .jt-detail-position {
+      font-size: 1.1rem;
+      color: var(--term-text-dim);
+      margin-bottom: 12px;
+    }
+
+    .jt-detail-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 12px;
+      font-size: 0.9rem;
+      color: var(--term-text-dim);
+    }
+
+    .jt-detail-meta span {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .jt-website-link {
+      color: var(--term-accent);
+      text-decoration: none;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 200px;
+      white-space: nowrap;
+    }
+    .jt-website-link:hover {
+      text-decoration: underline;
+    }
+
+    /* Notes section */
+    .jt-notes-section {
+      margin-top: 12px;
+    }
+
+    .jt-notes-section::part(base) {
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+      background: var(--term-bg);
+    }
+
+    .jt-notes-section::part(header) {
+      font-family: var(--term-mono);
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--term-text-dim);
+      padding: 8px 12px;
+    }
+
+    .jt-notes-section::part(content) {
+      padding: 0 12px 12px;
+    }
+
+    .jt-notes-content {
+      font-size: 0.9rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      color: var(--term-text);
+    }
+
+    .jt-notes-empty-tag {
+      font-size: 0.8rem;
+      color: var(--term-text-dim);
+      font-style: italic;
+      font-weight: 400;
+    }
+
+    /* Attachments section */
+    .jt-attachments {
+      border-top: 1px solid var(--term-border);
+      background: var(--term-bg-elevated);
+    }
+
+    .jt-attachments-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--term-border);
+    }
+
+    .jt-attachments-header span {
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .jt-attachments-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .jt-attachments-drop {
+      min-height: 60px;
+      padding: 8px 16px;
+      border: 2px dashed var(--term-border);
+      border-radius: 4px;
+      margin: 8px 16px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .jt-attachments-drop.drag-over {
+      border-color: var(--term-accent);
+      background: var(--term-accent-dim);
+    }
+
+    .jt-attachments-list {
+      padding: 0;
+    }
+
+    .jt-attachments-empty {
+      text-align: center;
+      color: var(--term-text-dim);
+      padding: 16px;
+      font-style: italic;
+    }
+
+    .jt-attachment-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--term-border);
+    }
+
+    .jt-attachment-item:last-child {
+      border-bottom: none;
+    }
+
+    .jt-attachment-name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .jt-attachment-actions {
+      display: flex;
+      gap: 4px;
+    }
+
+    .jt-file-input {
+      display: none;
+    }
+
+    /* Iframe area */
+    .jt-iframe-area {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--term-border);
+    }
+
+    .jt-iframe-link {
+      padding: 8px 16px;
+      background: var(--term-bg-elevated);
+      border-bottom: 1px solid var(--term-border);
+    }
+
+    .jt-iframe-link a {
+      color: var(--term-accent);
+      text-decoration: none;
+    }
+
+    .jt-iframe-link a:hover {
+      text-decoration: underline;
+    }
+
+    .jt-iframe {
+      flex: 1;
+      min-height: 0;
+      border: none;
+      background: #fff;
+    }
+
+    .jt-no-url {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--term-text-dim);
+    }
+
+    /* Timeline */
+    .jt-timeline {
+      max-height: 200px;
+      overflow-y: auto;
+      border-top: 3px solid var(--term-accent);
+      border-radius: 8px 0 0 0;
+      background: var(--term-bg-elevated);
+    }
+
+    .jt-timeline-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 16px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid var(--term-border);
+    }
+
+    .jt-note-input {
+      display: flex;
+      gap: 8px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--term-border);
+    }
+
+    .jt-note-input sl-input {
+      flex: 1;
+    }
+
+    .jt-timeline-list {
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    /* Form view */
+    .jt-form {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .jt-form-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      padding-right: 72px;
+      border-bottom: 1px solid var(--term-border);
+      background: var(--term-bg-elevated);
+    }
+
+    .jt-form-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .jt-form-row {
+      margin-bottom: 16px;
+    }
+
+    .jt-form-row sl-input,
+    .jt-form-row sl-select,
+    .jt-form-row sl-textarea {
+      width: 100%;
+    }
+
+    .jt-form-row-inline {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .jt-form-row-inline sl-input {
+      flex: 1;
+    }
+
+    /* Status select in detail view */
+    .jt-status-select {
+      margin-top: 8px;
+    }
+
+    .jt-status-select sl-select {
+      width: 200px;
+    }
+
+    /* Resume select in detail view */
+    .jt-resume-select {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .jt-resume-select sl-select {
+      width: 250px;
+    }
+
+    .jt-resume-select sl-select::part(listbox) {
+      background: var(--term-bg);
+      border: 1px solid var(--term-border);
+    }
+
+    .jt-resume-select sl-option::part(base) {
+      background: var(--term-bg);
+      color: var(--term-text);
+    }
+
+    .jt-resume-select sl-option::part(base):hover {
+      background: var(--term-bg-hover);
+    }
+
+    .jt-resume-select sl-option[aria-selected="true"]::part(base) {
+      background: var(--term-accent-dim);
+      color: var(--term-text);
+    }
+
+    /* Resume View */
+    .jt-resume-view {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .jt-resume-list {
+      height: 210px;
+      min-height: 210px;
+      max-height: 210px;
+      overflow-y: auto;
+      border-bottom: 1px solid var(--term-border);
+    }
+
+    .jt-resume-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--term-border);
+      transition: background 0.15s;
+    }
+
+    .jt-resume-item:hover {
+      background: var(--term-bg-hover);
+    }
+
+    .jt-resume-item.selected {
+      background: linear-gradient(90deg, var(--term-accent-dim) 0%, transparent 100%);
+      border-left: 4px solid var(--term-accent);
+    }
+
+    .jt-resume-name {
+      flex: 1;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .jt-resume-badges {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .jt-resume-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 6px;
+      background: var(--term-bg-elevated);
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+      font-size: 0.75rem;
+      white-space: nowrap;
+    }
+
+    .jt-resume-badge-company {
+      cursor: pointer;
+    }
+
+    .jt-resume-badge-company:hover {
+      color: var(--term-accent);
+    }
+
+    .jt-resume-badge-remove {
+      cursor: pointer;
+      color: var(--term-text-dim);
+      margin-left: 2px;
+    }
+
+    .jt-resume-badge-remove:hover {
+      color: var(--term-danger, #c00);
+    }
+
+    .jt-resume-links-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: var(--term-bg-elevated);
+      border-bottom: 1px solid var(--term-border);
+      flex-wrap: wrap;
+    }
+
+    .jt-resume-link-picker {
+      position: relative;
+    }
+
+    .jt-resume-link-dropdown {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      z-index: 10;
+      background: var(--term-bg);
+      border: 1px solid var(--term-border);
+      border-radius: 4px;
+      max-height: 200px;
+      overflow-y: auto;
+      min-width: 200px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+
+    .jt-resume-link-option {
+      padding: 8px 12px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--term-border);
+    }
+
+    .jt-resume-link-option:last-child {
+      border-bottom: none;
+    }
+
+    .jt-resume-link-option:hover {
+      background: var(--term-bg-hover);
+    }
+
+    .jt-resume-preview {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .jt-resume-preview iframe {
+      flex: 1;
+      border: none;
+      background: #fff;
+    }
+
+    .jt-resume-empty {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--term-text-dim);
+      font-style: italic;
+    }
+
+    /* Application list items */
+    .jt-app-item {
+      display: grid;
+      grid-template-columns: 2fr 2fr 1fr 80px;
+      gap: 8px;
+      padding: 12px 16px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--term-border);
+      transition: background 0.15s;
+    }
+
+    .jt-app-item:hover {
+      background: var(--term-bg-hover);
+    }
+
+    .jt-app-item.selected {
+      background: linear-gradient(90deg, var(--term-accent-dim) 0%, transparent 100%);
+      border-left: 4px solid var(--term-accent);
+    }
+
+    .jt-app-company {
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .jt-app-position {
+      color: var(--term-text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .jt-app-date {
+      color: var(--term-text-dim);
+      font-size: 0.9rem;
+    }
+
+    .jt-app-item sl-badge::part(base) {
+      font-size: 10px;
+      padding: 2px 6px;
+    }
+
+    /* URL input area */
+    .jt-url-input {
+      display: flex;
+      gap: 8px;
+      padding: 12px 16px;
+      border-top: 3px solid var(--term-accent);
+      border-radius: 8px 0 0 0;
+      background: var(--term-bg-elevated);
+    }
+
+    .jt-url-input sl-input {
+      flex: 1;
+    }
+
+   .jt-url-submit {
+     align-self: center;
+   }
+
+    /* Timeline items */
+    .jt-timeline-item {
+      display: flex;
+      gap: 12px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--term-border);
+    }
+
+    .jt-timeline-date {
+      color: var(--term-text-dim);
+      font-size: 0.85rem;
+      min-width: 60px;
+    }
+
+    .jt-timeline-desc {
+      flex: 1;
+      font-size: 0.9rem;
+    }
+
+  </style>
+
+  <div class="job-tracker">
+    <!-- List View -->
+    <div class="jt-view-content" ui-class-hidden="notListView()">
+      <div class="jt-header">
+        <div style="display: flex; align-items: baseline; gap: 10px;">
+          <h1>Job Tracker</h1>
+          <a class="jt-bookmarklet-toggle" href="#" ui-event-click="toggleBookmarklet()">bookmarklet</a>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <sl-button variant="default" size="small" ui-action="reload()" title="Reload data from disk">
+            <sl-icon name="arrow-clockwise"></sl-icon>
+          </sl-button>
+          <sl-button variant="default" size="small" ui-action="showResumeView()" title="Manage resumes">
+            <sl-icon name="file-earmark-person"></sl-icon>
+          </sl-button>
+          <sl-button variant="primary" size="small" ui-action="showAddForm()">
+            <sl-icon name="plus-lg"></sl-icon>
+          </sl-button>
+        </div>
+      </div>
+
+      <div class="jt-bookmarklet-section" ui-class-hidden="isBookmarkletHidden()">
+        <span class="jt-bookmarklet-hint">Drag this to your bookmarks bar:</span>
+        <a class="jt-bookmarklet-link" href="javascript:void(function(){var d={url:location.href,title:document.title,text:document.body.innerText.slice(0,50000)};var w=window.open('http://localhost:25283/relay/job-tracker','_blank');if(!w){alert('Please allow popups for this site');return}window.addEventListener('message',function h(e){if(e.origin==='http://localhost:25283'&&e.data==='ready'){w.postMessage(d,'http://localhost:25283');window.removeEventListener('message',h)}});}())">Add Job</a>
+        <span class="jt-bookmarklet-hint">Browse to a job posting and click it.</span>
+      </div>
+
+      <div class="jt-filters">
+        <sl-button size="small" ui-attr-variant="allVariant()" ui-action="filterAll()">All</sl-button>
+        <sl-button size="small" ui-attr-variant="activeVariant()" ui-action="filterActive()">Active</sl-button>
+        <sl-button size="small" ui-attr-variant="offersVariant()" ui-action="filterOffers()">Offers</sl-button>
+        <sl-button size="small" ui-attr-variant="archivedVariant()" ui-action="filterArchived()">Archived</sl-button>
+      </div>
+
+      <div class="jt-list-header">
+        <span class="jt-sort-header" ui-event-click="sortCompany()">Company <span ui-value="companyIcon()"></span></span>
+        <span class="jt-sort-header" ui-event-click="sortPosition()">Position <span ui-value="positionIcon()"></span></span>
+        <span class="jt-sort-header" ui-event-click="sortStatus()">Status <span ui-value="statusIcon()"></span></span>
+        <span class="jt-sort-header" ui-event-click="sortDate()">Date <span ui-value="dateIcon()"></span></span>
+      </div>
+
+      <div class="jt-list-container">
+        <div ui-view="applications()?wrapper=lua.ViewList"></div>
+      </div>
+
+      <div class="jt-url-input input-area">
+        <sl-input placeholder='Paste job posting URL here or click "bookmarklet" above...' ui-value="urlInput" ui-event-keypress-enter="submitUrl()">
+          <sl-icon slot="prefix" name="link-45deg"></sl-icon>
+        </sl-input>
+        <sl-button class="jt-url-submit" variant="primary" size="small" ui-action="submitUrl()">
+          <sl-icon name="arrow-right"></sl-icon>
+        </sl-button>
+      </div>
+    </div>
+
+    <!-- Detail View -->
+    <div class="jt-detail jt-view-content" ui-class-hidden="notDetailView()">
+      <div class="jt-detail-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <sl-button variant="text" size="small" ui-action="showList()">
+            <sl-icon name="house"></sl-icon>
+          </sl-button>
+          <span class="jt-header-title" ui-value="selected.company"></span>
+        </div>
+        <div class="jt-header-actions">
+          <!-- Attachment change indicators (shown when attachments modified) -->
+          <sl-tooltip content="Attachments changed - click to save" ui-class-hidden="selected.noAttachmentsChanged()">
+            <sl-button variant="success" size="small" ui-action="saveAttachments()" ui-class-hidden="selected.noAttachmentsChanged()">
+              <sl-icon name="check-lg"></sl-icon>
+            </sl-button>
+          </sl-tooltip>
+          <sl-tooltip content="Attachments changed - click to revert" ui-class-hidden="selected.noAttachmentsChanged()">
+            <sl-button variant="warning" size="small" ui-action="revertAttachments()" ui-class-hidden="selected.noAttachmentsChanged()">
+              <sl-icon name="arrow-counterclockwise"></sl-icon>
+            </sl-button>
+          </sl-tooltip>
+          <sl-button variant="default" size="small" ui-action="showEditForm()">
+            <sl-icon slot="prefix" name="pencil"></sl-icon>
+            Edit
+          </sl-button>
+          <sl-button variant="danger" size="small" ui-action="deleteApp()">
+            <sl-icon slot="prefix" name="trash"></sl-icon>
+          </sl-button>
+        </div>
+      </div>
+
+      <div class="jt-detail-info">
+        <div class="jt-detail-position" ui-value="selected.position"></div>
+
+        <div class="jt-status-select">
+          <sl-select size="small" ui-value="selectedStatus" ui-event-sl-change="changeStatus()">
+            <sl-option value="bookmarked">Bookmarked</sl-option>
+            <sl-option value="applied">Applied</sl-option>
+            <sl-option value="phone">Phone Screen</sl-option>
+            <sl-option value="technical">Technical</sl-option>
+            <sl-option value="onsite">Onsite</sl-option>
+            <sl-option value="offer">Offer</sl-option>
+            <sl-option value="rejected">Rejected</sl-option>
+            <sl-option value="withdrawn">Withdrawn</sl-option>
+            <sl-option value="archived">Archived</sl-option>
+          </sl-select>
+        </div>
+
+        <div class="jt-detail-meta">
+          <span ui-class-hidden="selected.noUrl()">
+            <sl-icon name="calendar"></sl-icon>
+            <span ui-value="selected.appliedDateDisplay()"></span>
+          </span>
+          <span ui-class-hidden="selected.noLocation()">
+            <sl-icon name="geo-alt"></sl-icon>
+            <span ui-value="selected.location"></span>
+          </span>
+          <span ui-class-hidden="selected.noSalary()">
+            <sl-icon name="currency-dollar"></sl-icon>
+            <span ui-value="selected.salaryDisplay()"></span>
+          </span>
+          <span ui-class-hidden="selected.noHq()">
+            <sl-icon name="building"></sl-icon>
+            <span ui-value="selected.hqAddress"></span>
+          </span>
+          <span ui-class-hidden="selected.noWebsite()">
+            <sl-icon name="globe"></sl-icon>
+            <a ui-attr-href="selected.website" target="_blank" ui-value="selected.website" class="jt-website-link"></a>
+          </span>
+        </div>
+
+        <!-- Resume Link -->
+        <div class="jt-resume-select">
+          <sl-select size="small" placeholder="Link resume..." ui-value="selected.selectedResumeId" ui-event-sl-input="selected.changeResume()" clearable>
+            <sl-icon slot="prefix" name="file-earmark-person"></sl-icon>
+            <span ui-view="resumes()?wrapper=lua.ViewList" ui-namespace="resume-option"></span>
+          </sl-select>
+          <sl-button size="small" variant="text" ui-event-click="selected.goToResume()" ui-class-hidden="selected.noLinkedResume()" title="Go to resume">
+            <sl-icon name="box-arrow-up-right"></sl-icon>
+          </sl-button>
+        </div>
+
+        <!-- Notes Section -->
+        <sl-details class="jt-notes-section" ui-attr-disabled="selected.noNotes()">
+          <span slot="summary">Notes <span class="jt-notes-empty-tag" ui-class-hidden="selected.hasNotes()">(empty)</span></span>
+          <div class="jt-notes-content">
+            <span ui-value="selected.notes"></span>
+          </div>
+        </sl-details>
+      </div>
+
+      <!-- Attachments Section -->
+      <div class="jt-attachments">
+        <div class="jt-attachments-header">
+          <span>Attachments</span>
+          <div class="jt-attachments-actions">
+            <sl-button size="small" variant="default" onclick="window.jtOpenFilePicker()">
+              <sl-icon slot="prefix" name="file-earmark-plus"></sl-icon>
+              File
+            </sl-button>
+            <sl-button size="small" variant="default" ui-action="promptAttachUrl()">
+              <sl-icon slot="prefix" name="link-45deg"></sl-icon>
+              URL
+            </sl-button>
+          </div>
+        </div>
+        <input type="file" class="jt-file-input" multiple onchange="window.jtHandleFiles(this.files); this.value='';" />
+        <!-- JS-to-Lua bridge for file uploads using updateValue API -->
+        <span id="jt-file-bridge" style="display:none" ui-value="_fileUploadData?access=rw"></span>
+        <span style="display:none" ui-value="processFileUpload()"></span>
+        <div class="jt-attachments-drop"
+             ondragover="event.preventDefault(); this.classList.add('drag-over');"
+             ondragleave="this.classList.remove('drag-over');"
+             ondrop="event.preventDefault(); this.classList.remove('drag-over'); window.jtHandleFiles(event.dataTransfer.files);">
+          <div class="jt-attachments-list" ui-view="selected.attachments()?wrapper=lua.ViewList"></div>
+          <div class="jt-attachments-empty" ui-class-hidden="selected.hasAttachments()">Drop files here to attach</div>
+        </div>
+      </div>
+      <script>
+        window.jtOpenFilePicker = function() {
+          const input = document.querySelector('.jt-file-input');
+          if (input) input.click();
+        };
+        window.jtHandleFiles = async function(files) {
+          for (const file of files) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+              const base64 = e.target.result.split(',')[1];
+              const payload = file.name + ':' + base64;
+              if (window.uiApp) {
+                window.uiApp.updateValue('jt-file-bridge', payload);
+              }
+            };
+            reader.readAsDataURL(file);
+          }
+        };
+      </script>
+      <div class="jt-iframe-link" ui-class-hidden="selected.noUrl()">
+        <a ui-attr-href="selected.url" target="_blank">View job posting <sl-icon name="box-arrow-up-right"></sl-icon></a>
+      </div>
+      <div class="jt-no-url" ui-class-hidden="selected.hasUrl()">No job posting URL</div>
+      <div class="jt-timeline">
+        <div class="jt-timeline-header">
+          <span>Timeline</span>
+        </div>
+        <div class="jt-note-input">
+          <sl-input placeholder="Add a note..." size="small" ui-value="noteInput" ui-event-keypress-enter="addNote()"></sl-input>
+          <sl-button size="small" ui-action="addNote()">
+            <sl-icon name="plus-lg"></sl-icon>
+          </sl-button>
+        </div>
+        <div class="jt-timeline-list" ui-view="selected.timeline?wrapper=lua.ViewList"></div>
+      </div>
+    </div>
+
+    <!-- Form View -->
+    <div class="jt-form jt-view-content" ui-class-hidden="notFormView()">
+      <div class="jt-form-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <sl-button variant="text" size="small" ui-action="cancelForm()">
+            <sl-icon name="arrow-left"></sl-icon>
+          </sl-button>
+          <span class="jt-header-title" ui-class-hidden="isFormModeEdit()">ADD APPLICATION</span>
+          <span class="jt-header-title" ui-class-hidden="isFormModeAdd()">EDIT APPLICATION</span>
+        </div>
+        <sl-button variant="primary" size="small" ui-action="saveForm()" ui-attr-disabled="formData.noChanges()">
+          <sl-icon slot="prefix" name="check-lg"></sl-icon>
+          Save
+        </sl-button>
+      </div>
+
+      <div class="jt-form-body">
+        <div class="jt-form-row">
+          <sl-input label="Company" ui-value="formData.company"></sl-input>
+        </div>
+        <div class="jt-form-row">
+          <sl-input label="Position" ui-value="formData.position"></sl-input>
+        </div>
+        <div class="jt-form-row">
+          <sl-input label="Job Posting URL" ui-value="formData.url"></sl-input>
+        </div>
+        <div class="jt-form-row">
+          <sl-select label="Status" ui-value="formData.status">
+            <sl-option value="bookmarked">Bookmarked</sl-option>
+            <sl-option value="applied">Applied</sl-option>
+            <sl-option value="phone">Phone Screen</sl-option>
+            <sl-option value="technical">Technical</sl-option>
+            <sl-option value="onsite">Onsite</sl-option>
+            <sl-option value="offer">Offer</sl-option>
+            <sl-option value="rejected">Rejected</sl-option>
+            <sl-option value="withdrawn">Withdrawn</sl-option>
+            <sl-option value="archived">Archived</sl-option>
+          </sl-select>
+        </div>
+        <div class="jt-form-row">
+          <sl-input label="Date Applied" type="date" ui-value="formData.dateApplied"></sl-input>
+        </div>
+        <div class="jt-form-row">
+          <sl-input label="Location" ui-value="formData.location"></sl-input>
+        </div>
+        <div class="jt-form-row">
+          <sl-input label="HQ Street Address" ui-value="formData.hqAddress"></sl-input>
+        </div>
+        <div class="jt-form-row">
+          <sl-input label="Company Website" type="url" ui-value="formData.website" placeholder="https://"></sl-input>
+        </div>
+        <div class="jt-form-row-inline">
+          <sl-input label="Salary Min" type="number" ui-value="formData.salaryMin"></sl-input>
+          <sl-input label="Salary Max" type="number" ui-value="formData.salaryMax"></sl-input>
+        </div>
+        <div class="jt-form-row">
+          <sl-textarea label="Notes" rows="4" ui-value="formData.notes"></sl-textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- Resume View -->
+    <div class="jt-resume-view jt-view-content" ui-class-hidden="notResumeView()">
+      <div class="jt-detail-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <sl-button variant="text" size="small" ui-action="showList()">
+            <sl-icon name="house"></sl-icon>
+          </sl-button>
+          <span class="jt-header-title">RESUMES</span>
+        </div>
+        <div class="jt-header-actions">
+          <sl-button variant="default" size="small" ui-action="reload()" title="Reload data from disk">
+            <sl-icon name="arrow-clockwise"></sl-icon>
+          </sl-button>
+          <sl-button variant="default" size="small" ui-action="createResume()">
+            <sl-icon slot="prefix" name="plus-lg"></sl-icon>
+            New
+          </sl-button>
+          <sl-button variant="default" size="small" ui-action="showMaster()">
+            <sl-icon slot="prefix" name="file-earmark-text"></sl-icon>
+            Master
+          </sl-button>
+        </div>
+      </div>
+
+      <!-- Resume List (6 items visible) -->
+      <div class="jt-resume-list">
+        <div ui-view="resumes()?wrapper=lua.ViewList"></div>
+        <div class="jt-empty" ui-class-hidden="hasResumes()">No resumes yet. Click "New" to create one from the master template.</div>
+      </div>
+
+      <!-- Linked Apps Badges Bar (shown when resume selected) -->
+      <div class="jt-resume-links-bar" ui-class-hidden="noSelectedResume()">
+        <div ui-view="selectedResume.linkedAppsBadges()?wrapper=lua.ViewList"></div>
+        <div class="jt-resume-link-picker">
+          <sl-button size="small" variant="text" ui-action="toggleLinkPicker()">
+            <sl-icon slot="prefix" name="link-45deg"></sl-icon>
+            Link
+          </sl-button>
+          <div class="jt-resume-link-dropdown" ui-class-hidden="isLinkPickerHidden()">
+            <div class="jt-resume-link-option" ui-repeat="unlinkableApps()" ui-event-click="linkToSelectedResume()">
+              <span ui-value="company"></span> - <span ui-value="position"></span>
+            </div>
+            <div class="jt-resume-link-option" ui-class-hidden="hasUnlinkableApps()" style="color: var(--term-text-dim); cursor: default;">
+              No unlinked applications
+            </div>
+          </div>
+        </div>
+        <sl-button size="small" variant="danger" ui-action="deleteSelectedResume()" style="margin-left: auto;">
+          <sl-icon name="trash"></sl-icon>
+        </sl-button>
+      </div>
+
+      <!-- Preview Area -->
+      <div class="jt-resume-preview">
+        <iframe ui-attr-src="currentResumePreviewUrl()" ui-class-hidden="hideResumePreview()"></iframe>
+        <div class="jt-resume-empty" ui-class-hidden="showResumePreview()">
+          Select a resume to preview, or click "Master" to view the master resume.
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Delete Resume Confirmation Dialog -->
+    <sl-dialog label="Delete Resume" class="jt-warning-dialog" ui-attr-open="isDeleteResumeDialogVisible()">
+      <div class="jt-warning-content">
+        <div class="jt-warning-icon">
+          <sl-icon name="exclamation-triangle"></sl-icon>
+        </div>
+        <div class="jt-warning-text">
+          <div class="jt-warning-title">Delete this resume?</div>
+          <div class="jt-warning-desc">
+            This will permanently delete the resume file. Any applications linked to it will be unlinked.
+          </div>
+        </div>
+      </div>
+      <div slot="footer" class="jt-dialog-footer">
+        <sl-button class="jt-btn-cancel" ui-action="cancelDeleteResume()">Cancel</sl-button>
+        <sl-button class="jt-btn-revert" ui-action="confirmDeleteResume()">
+          <sl-icon slot="prefix" name="trash"></sl-icon>
+          Delete
+        </sl-button>
+      </div>
+    </sl-dialog>
+
+    <!-- Attachment Changes Warning Dialog -->
+    <sl-dialog label="Unsaved Changes" class="jt-warning-dialog" ui-attr-open="isAttachmentWarningVisible()">
+      <div class="jt-warning-content">
+        <div class="jt-warning-icon">
+          <sl-icon name="exclamation-triangle"></sl-icon>
+        </div>
+        <div class="jt-warning-text">
+          <div class="jt-warning-title">Attachment changes not saved</div>
+          <div class="jt-warning-desc">
+            You've modified attachments for this application. Choose to save your changes or revert to the previous state.
+          </div>
+        </div>
+      </div>
+      <div slot="footer" class="jt-dialog-footer">
+        <sl-button class="jt-btn-cancel" ui-action="hideAttachmentWarning()">Cancel</sl-button>
+        <sl-button class="jt-btn-revert" ui-action="revertAttachmentsAndBack()">
+          <sl-icon slot="prefix" name="arrow-counterclockwise"></sl-icon>
+          Revert
+        </sl-button>
+        <sl-button class="jt-btn-save" ui-action="saveAttachmentsAndBack()">
+          <sl-icon slot="prefix" name="check-lg"></sl-icon>
+          Save Changes
+        </sl-button>
+      </div>
+    </sl-dialog>
+  </div>
+  <script>document.getElementById('app-favicon').href='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgZmlsbD0iI0UwN0E0NyIgdmlld0JveD0iMCAwIDE2IDE2Ij4KICA8cGF0aCBkPSJNNi41IDFBMS41IDEuNSAwIDAgMCA1IDIuNVYzSDEuNUExLjUgMS41IDAgMCAwIDAgNC41djhBMS41IDEuNSAwIDAgMCAxLjUgMTRoMTNhMS41IDEuNSAwIDAgMCAxLjUtMS41di04QTEuNSAxLjUgMCAwIDAgMTQuNSAzSDExdi0uNUExLjUgMS41IDAgMCAwIDkuNSAxem0wIDFoM2EuNS41IDAgMCAxIC41LjVWM0g2di0uNWEuNS41IDAgMCAxIC41LS41bTEuODg2IDYuOTE0TDE1IDcuMTUxVjEyLjVhLjUuNSAwIDAgMS0uNS41aC0xM2EuNS41IDAgMCAxLS41LS41VjcuMTVsNi42MTQgMS43NjRhMS41IDEuNSAwIDAgMCAuNzcyIDBNMS41IDRoMTNhLjUuNSAwIDAgMSAuNS41djEuNjE2TDguMTI5IDcuOTQ4YS41LjUgMCAwIDEtLjI1OCAwTDEgNi4xMTZWNC41YS41LjUgMCAwIDEgLjUtLjUiLz4KPC9zdmc+Cg=='</script>
+</template>

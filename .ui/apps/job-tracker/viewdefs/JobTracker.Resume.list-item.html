@@ -1,0 +1,11 @@
+<template>
+  <div class="jt-resume-item" ui-class-selected="isSelected()" ui-event-click="selectMe()">
+    <span class="jt-resume-name" ui-value="name"></span>
+    <div class="jt-resume-badges">
+      <span ui-view="linkedAppsBadges5()?wrapper=lua.ViewList"></span>
+      <span class="jt-badge-more" ui-class-hidden="noMoreApps()">
+        +<span ui-value="moreAppsCount()"></span>
+      </span>
+    </div>
+  </div>
+</template>
