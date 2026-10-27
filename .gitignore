@@ -1,12 +1,51 @@
-venv/
+# ── Secrets and local state ──────────────────────────────────────────────────
 .env
-# Frictionless Job Tracker runtime data (your personal application pipeline) —
-# runtime state, not needed for the remote scraper. Kept out of version control.
-.ui/storage/
-# Ignore generated data, but DO track the seen-list so it persists across
-# remote runs (the daily GitHub Actions job commits it back each run).
-data/*
-!data/seen_jobs.json
+.env.*
+!.env.example
+venv/
+.venv/
+
+# ── Python scraper ───────────────────────────────────────────────────────────
 __pycache__/
 *.pyc
+# Generated digests, per-profile seen lists and logs. The legacy seen-list is
+# committed so a scheduled run can persist it between checkouts.
+scraper/data/*
+!scraper/data/seen_jobs.json
+!scraper/data/seen/
+!scraper/data/seen/*.json
+
+# ── Legacy Frictionless UI ───────────────────────────────────────────────────
+# Runtime application data is personal; the framework itself stays tracked.
+.ui/storage/
+
+# ── Dossier / Next.js ────────────────────────────────────────────────────────
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+/coverage
+/.next/
+/out/
+/build
+/_site/
+/data/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+/src/generated/prisma
+/e2e/.auth/
+/playwright-report/
+/test-results/
+
+# ── Misc ─────────────────────────────────────────────────────────────────────
 .DS_Store
+*.pem

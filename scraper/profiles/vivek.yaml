@@ -1,0 +1,108 @@
+# ── Profile: Vivek Tangudu ───────────────────────────────────────────────────
+# C++ / systems software engineer (~1.5 yrs), low-latency & real-time streaming,
+# AWS Certified Solutions Architect – Associate. Tuned to Vivek_Resume.
+# Run:  python run.py --profile vivek
+#
+# Two profile-only fields on top of the normal config.yaml keys:
+name: "Vivek Tangudu"
+email_to: "vivektangudu5559@gmail.com"   # personal Gmail — never a company domain
+
+# ── Search keywords — matched to the resume (C++, systems, networking) ───────
+keywords:
+  - "C++ Developer"
+  - "C++ Software Engineer"
+  - "SDE-1"
+  - "Software Engineer"
+  - "Systems Software Engineer"
+  - "Backend Developer"
+  - "Embedded Software Engineer"
+  - "Network Programming Engineer"
+  - "Low Latency Developer"
+
+locations:
+  - "Bengaluru, Karnataka, India"
+  - "Hyderabad, Telangana, India"
+
+posted_within_hours: 24
+
+sources:
+  linkedin: true
+  indeed: true
+  naukri: true
+
+max_pages: 3
+request_delay_seconds: 2.0
+
+title_blocklist:
+  - "intern"
+  - "internship"
+
+# ~1.5 yrs experience → keep entry-level through ~2 yrs roles.
+experience_filter:
+  enabled: true
+  max_years: 2
+  include_title_keywords:
+    ["sde-1", "sde 1", "sde i", "sde-i", "sde1", "junior", "jr.", "jr ",
+     "associate", "graduate", "trainee", "entry level", "entry-level",
+     "fresher", "0-1", "0-2", "1-2", "1-3", "campus", "engineer 1", "engineer i",
+     "developer 1", "developer i", "new grad", "new graduate", "early career"]
+  exclude_title_keywords:
+    ["senior", "sr.", "sr ", "staff", "lead ", " lead", "principal",
+     "architect", "manager", "director", "head of", "sde-2", "sde 2", "sde2",
+     "sde ii", "sde-3", "sde 3", "sde3", "sde iii", " ii ", " iii ", "vp ", "expert",
+     "sde 4", "sde-4", "sde4", "engineer 2", "engineer 3", "engineer 4",
+     "developer 2", "developer 3", "developer 4", "engineer ii", "engineer iii"]
+  allowed_seniority: ["Entry level", "Associate"]
+  reject_seniority: ["Mid-Senior level", "Director", "Executive"]
+  fetch_seniority: true
+  keep_ambiguous: false
+  max_detail_fetches: 450
+  detail_delay_seconds: 1.0
+
+# Holds an AWS Solutions Architect Associate cert → keep AWS-cert roles at any level.
+aws_cert_filter:
+  enabled: true
+  keywords:
+    ["aws certified", "aws certification", "aws certificate",
+     "certified solutions architect", "solutions architect associate",
+     "aws cloud practitioner", "certified developer associate",
+     "certified sysops", "aws certified developer", "aws certified solutions",
+     "saa-c03"]
+  title_hints:
+    ["aws", "cloud", "devops", "sre", "site reliability", "infrastructure",
+     "platform", "kubernetes", "terraform", "solutions architect", "cloudops"]
+
+companies:
+  enabled: true
+  nvidia: true
+  target: true
+  intel: true
+  adobe: true
+  amazon: true
+  microsoft: true
+  ti: true
+  greenhouse: true
+  lever: true
+  ebay: true
+  qualcomm: true
+  location_filter: ["bengaluru", "bangalore", "hyderabad"]
+  workday_country: "India"
+  microsoft_location: "India"
+  qualcomm_location: "India"
+  # Company-portal search terms weighted to Vivek's C++/systems background.
+  keywords: ["c++", "software engineer", "systems", "backend", "network", "cloud"]
+  max_per_company: 60
+
+boards:
+  enabled: true
+  remoteok: true
+  remotive: true
+  wellfound: true
+  yc: true
+  remote_regions: ["india", "asia", "worldwide", "anywhere", "global"]
+  keywords: ["c++", "software engineer", "backend", "systems", "developer", "sde"]
+  max_per_board: 60
+
+write_to_tracker: false   # Dossier's Review page replaces the old .ui tracker
+dossier:
+  enabled: true           # POST new postings to Dossier /api/scraper/jobs

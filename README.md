@@ -1,147 +1,166 @@
-# Daily Job Scraper + Frictionless Job Tracker
+# Dossier + daily job scraper
 
-A two-part setup for your daily job hunt:
+One repo for the whole job hunt:
 
-1. **Daily scraper** (this Python project) — searches job boards every morning for
-   **new** postings matching your keywords/cities, adds them to your tracker, and
-   emails you a digest.
-2. **Frictionless Job Tracker** (already installed) — a local web dashboard, opened
-   with `/ui` in Claude Code, where you manage applications through the pipeline
-   (bookmarked → applied → interview → offer). Paste any job URL and Claude fills in
-   the company, salary, and HQ details.
+1. **The scraper** (`scraper/`, Python) searches LinkedIn, Indeed, Naukri, company
+   career sites and remote boards every morning, filters to entry-level roles, and
+   emails a digest.
+2. **Dossier** (Next.js, repo root) is the application workspace: profile, base
+   resume, applications, inbox, and the new **Review** queue.
+3. **The human loop.** The scraper never applies to anything. It posts new
+   postings to Dossier's Review queue. You approve a posting, Claude writes a
+   resume and cover letter from your profile, you approve the draft, and only
+   then does it become a Draft application. Dossier never sends an application
+   by itself either; you send it.
 
-The scraper **feeds** the tracker: every job it finds shows up in the dashboard as
-a **bookmarked** entry, ready for you to review and apply.
+```
+scraper (cron / GitHub Actions)
+   │  POST /api/scraper/jobs   Bearer SCRAPER_TOKEN
+   ▼
+Dossier Review queue  ── you approve a posting ──►  Claude draft
+   ▲                                                   │
+   └────────── you approve the draft ◄─────────────────┘
+                          │
+                          ▼
+              Draft application (nothing sent)
+```
 
----
+## Quick start (local, no Docker)
 
-## What it searches (current config)
+Requirements: Node 20+ (24 recommended), Yarn 4, Python 3.11+, PostgreSQL 16+.
 
-- **Keywords:** Software Engineer, Python Developer, Backend Developer, C++ Developer,
-  AWS Engineer, Embedded Software Engineer
-- **Cities:** Bengaluru, Hyderabad
-- **Window:** jobs posted in the last 24 hours
-- **Sources:**
-  - **LinkedIn** — public guest endpoint, the reliable backbone.
-  - **Indeed** & **Naukri** — best-effort. These sites aggressively block bots, so
-    some days they return nothing. The scraper degrades gracefully and LinkedIn
-    keeps working.
-- **Company career sites** (configured under `companies:` in `config.yaml`):
-  - **NVIDIA** (Workday) — ✅ reliable.
-  - **Target** (Workday) — ✅ reliable.
-  - **Microsoft** (gcsservices careers API) — ✅ works from your machine. (In some
-    sandboxed/proxied networks the TLS handshake fails; a normal home/office network
-    is fine.)
-  - **eBay** (Phenom) & **Qualcomm** (Eightfold) — ⚠️ best-effort. Their public APIs
-    are currently locked (HTTP 500 / 403) and usually return nothing. To scrape these
-    reliably you'd need a headless browser (Playwright) — ask Claude to add it. Note
-    that many eBay/Qualcomm roles still get picked up via the LinkedIn source.
+```bash
+# 1. Environment
+cp .env.example .env
+yarn install
+yarn hash-password          # paste the printed hash into DOSSIER_PASSWORD
+openssl rand -base64 32     # DOSSIER_SECRET
+openssl rand -hex 32        # SCRAPER_TOKEN
+# fill DATABASE_URL and (for AI drafts) DOSSIER_AI_KEY in .env
 
-  Company jobs run through the **same** experience + AWS-cert filter as the boards.
-  Add another Workday company by adding an entry to `WORKDAY` in
-  `jobscraper/sources/companies.py` (host, tenant, site).
+# 2. Database
+createdb dossier
+yarn prisma migrate deploy
+yarn prisma db seed
 
-Change any of this by editing **`config.yaml`** — no code changes needed.
+# 3. Dossier
+yarn dev                    # http://localhost:3000
+```
 
-### Experience / level filter
+Sign in with the password you hashed. The first run opens an empty profile;
+add your details under **Profile** and **Base resume** (or import a backup).
 
-Only **entry-level** roles are kept: **SDE-1 / Junior / Associate / 1–2 years**.
-A job is kept if **either**:
-- it is entry-level (1–2 years), **or**
-- it requires an **AWS certification** (any level).
+```bash
+# 4. Scraper
+cd scraper
+python3 -m venv venv
+./venv/bin/pip install -r requirements.txt
+./venv/bin/python run.py --profile vivek --dry-run   # no writes, no email
+./venv/bin/python run.py --profile vivek             # push + digest email
+```
 
-How it decides (in `jobscraper/experience.py`, tuned via `config.yaml`):
-1. **Title rules** (no network): drop Senior/Lead/Staff/Principal/Manager/SDE-2/3/II/III;
-   keep SDE-1/Junior/Associate/Graduate; keep anything with "AWS Certified" in the title.
-2. **Detail check** for ambiguous titles (e.g. plain "Software Engineer"): the scraper
-   fetches the LinkedIn job page and reads its **Seniority level** and the
-   **years-of-experience** stated in the description, plus scans for **AWS certification**
-   keywords. (LinkedIn often reports seniority as "Not Applicable", so years-in-description
-   is the main signal.)
+`run.py --dry-run` still prints what would be sent to Dossier, but posts
+nothing.
 
-Tunables under `experience_filter` and `aws_cert_filter` in `config.yaml`:
-- `max_years` — the experience ceiling (default 2).
-- `keep_ambiguous` — if level still can't be confirmed, keep (`true`) or drop (`false`,
-  default = strict). Set `true` if you feel too many roles are being dropped.
-- `aws_cert_filter.keywords` — the certification phrases that trigger the keep-override.
+The scraper reads the same root `.env` for `DOSSIER_URL`, `SCRAPER_TOKEN` and
+SMTP. A `scraper/.env`, if present, overrides it. Profiles live in
+`scraper/profiles/`; `vivek.yaml` is the current one.
 
----
+### The review loop
 
-## One-time setup
+1. Open **Review** in Dossier's sidebar. The badge counts postings and drafts
+   waiting for you.
+2. **Approve & write draft** on a posting. Claude reads the posting and writes
+   a resume and cover letter using only facts in your profile.
+3. **Review draft** opens the application. Edit anything you like.
+4. **Approve** on the draft card moves it into Applications as a Draft.
+   **Reject** deletes the draft and prevents that posting from coming back.
 
-Already done for you:
-- Python virtual environment in `venv/` with dependencies installed.
-- Frictionless + Job Tracker app installed (MCP server registered with Claude Code).
+A rejected posting stays rejected; the scraper's next run skips it. AI work
+only starts on your click, and nothing is sent without you.
 
-**To enable email** (optional but recommended):
+## Docker Compose
+
 ```bash
 cp .env.example .env
-# then edit .env — easiest is a Gmail App Password (instructions inside the file)
-```
-Without `.env`, the scraper still runs and writes new jobs to the tracker; it just
-saves the digest to `data/digest.html` instead of emailing it.
-
----
-
-## Running it
-
-```bash
-# Full run: scrape → add new jobs to tracker → email digest
-./venv/bin/python run.py
-
-# Preview only: scrape + build digest, no tracker/email writes
-./venv/bin/python run.py --dry-run
+docker compose build
+docker/bin/yarn hash-password      # set DOSSIER_PASSWORD
+docker compose up                  # Dossier on :3000
+docker compose --profile scraper run --rm scraper   # one scrape
 ```
 
-Open the digest after a run: `open data/digest.html`
+The `scraper` service is opt-in (`--profile scraper`), posts to the app over
+the compose network, and mounts `scraper/data` so its seen-lists and digests
+persist. See [DEPLOY.md](DEPLOY.md) for running it on a server and for the
+GitHub Actions schedule.
 
-### View your jobs in the dashboard
-In Claude Code, run `/ui`, then pick **Job Tracker** from the app menu. New scraped
-jobs appear in the **Bookmarked** filter.
+## What the scraper searches
 
----
+Configured in `scraper/profiles/vivek.yaml` (or `scraper/config.yaml` for the
+legacy single-user run):
 
-## Run it automatically every day (macOS)
+- **Boards:** LinkedIn, Indeed, Naukri, plus RemoteOK, Remotive, Wellfound and
+  YC.
+- **Company sites:** NVIDIA, Target, Intel, Adobe, Amazon, Microsoft, TI,
+  Greenhouse, Lever, eBay, Qualcomm.
+- **Filters:** last 24 hours, Bengaluru/Hyderabad (plus remote), title
+  blocklist, a 0–2 year experience filter, and an AWS-certification override.
+- **Email:** one digest per profile, sent only when SMTP is configured.
 
-```bash
-./install_schedule.sh          # schedules a daily run at 08:30
-./install_schedule.sh uninstall  # stop the daily run
-```
-Logs land in `data/cron.log`. To change the time, edit
-`com.optimized.jobscraper.plist` (the `Hour`/`Minute` keys) and re-run
-`./install_schedule.sh`.
+Job boards change their markup and anti-bot rules often; LinkedIn is the most
+reliable source here. See `scraper/README.md` for per-source notes.
 
----
-
-## How "new jobs only" works
-
-`data/seen_jobs.json` records every job the scraper has ever seen (by URL). Each run
-only reports jobs not in that list, so your daily email is genuinely just the new
-postings. Delete that file to start fresh.
-
----
-
-## Files
+## Repository layout
 
 | Path | What it is |
 |------|------------|
-| `config.yaml` | Your keywords, cities, sources, filters — **edit this** |
-| `.env` | Email credentials (you create from `.env.example`) |
-| `run.py` | Entry point |
-| `jobscraper/` | The scraper package (sources, tracker writer, emailer, digest) |
-| `run_daily.sh` | Wrapper used by the daily schedule |
-| `install_schedule.sh` | Installs/removes the macOS daily schedule |
-| `data/` | Generated: digest, seen-list, logs |
-| `.ui/` | Frictionless framework + Job Tracker app |
+| `src/`, `prisma/`, `public/` | Dossier (Next.js app, Prisma schema and migrations) |
+| `src/app/(app)/review/` | The human review queue |
+| `src/app/api/scraper/jobs/` | Token-authenticated ingest endpoint |
+| `src/lib/scraper/` | Ingest, draft/approve/reject, review view |
+| `scraper/` | Python scraper, profiles, sources, digest, Dockerfile |
+| `scraper/jobscraper/dossier.py` | Pushes new postings into Review |
+| `scraper/profiles/vivek.yaml` | Current search profile |
+| `.ui/` | Legacy Frictionless job tracker (kept, no longer written by default) |
+| `.github/workflows/daily-scrape.yml` | Daily scrape + digest |
+| `compose.yml` | Postgres, Dossier, scraper, optional Ollama/Studio |
 
----
+## Commands
 
-## A note on scraping reliability
+```bash
+yarn dev            # Next.js dev server
+yarn build          # production build
+yarn typecheck      # next typegen + tsc
+yarn test           # unit + database tests (needs DATABASE_URL)
+yarn lint
+yarn prisma migrate deploy
+yarn prisma db seed
+yarn hash-password
 
-Job boards change their markup and anti-bot defenses often. If a source stops
-returning results:
-- **LinkedIn** is the one to rely on; it's the most stable here.
-- For **Indeed/Naukri**, the selectors in `jobscraper/sources/indeed.py` and
-  `naukri.py` may need a refresh — ask Claude to update them.
-- Be polite: `request_delay_seconds` in `config.yaml` throttles requests. Lowering
-  it too far risks getting your IP rate-limited.
+cd scraper && ./venv/bin/python run.py --help
+```
+
+## Configuration notes
+
+- **AI provider.** `DOSSIER_AI_PROVIDER=anthropic`, `DOSSIER_AI_MODEL=claude-sonnet-5`,
+  and `DOSSIER_AI_KEY` in `.env`. The key can also be saved in Settings → AI
+  provider, where it overrides the environment. The scraped-draft flow needs an
+  Anthropic (or other configured) key; without one, approving a posting shows
+  the provider's error on the card and nothing is written.
+- **Scraper token.** `SCRAPER_TOKEN` must be at least 32 characters and match
+  in both `.env` (Dossier) and the environment of the scraper process. The
+  endpoint returns 503 when it is unset and 401 when it is wrong.
+- **GitHub Actions.** Add repository secrets `DOSSIER_URL` (the publicly
+  reachable Dossier URL) and `SCRAPER_TOKEN`. Without them the scrape still
+  runs and emails; it just doesn't fill Review. The existing SMTP secrets are
+  reused. `DOSSIER_AI_KEY` belongs to the server that runs Dossier, not the
+  scraper's cron job.
+- **Legacy tracker.** `scraper/profiles/vivek.yaml` sets
+  `write_to_tracker: false`; the old Frictionless `.ui` dashboard is left
+  untouched. Flip it to `true` if you still want both feeds.
+
+## Credits and licence
+
+Dossier is by [AienTech](https://github.com/AienTech/dossier) and is licensed
+under AGPL-3.0; that licence covers this merged repository. The scraper code
+came from `vivektangudu123/job-scraper`.

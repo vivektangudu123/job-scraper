@@ -1,0 +1,99 @@
+# ── TEMPLATE — copy me, rename to <person>.yaml, edit name/email_to/keywords ──
+# Files starting with "_" are ignored by the runner.
+name: "Full Name"
+email_to: "person@optimizedelectrotech.com"
+
+# ── Search keywords — tuned to THIS resume ───────────────────────────────────
+keywords:
+  - "SDE-1"
+  - "Software Engineer"
+  - "Associate Software Engineer"
+  - "Python Developer"
+  - "Backend Developer"
+  - "C++ Developer"
+  - "AWS Engineer"
+  - "Embedded Software Engineer"
+
+locations:
+  - "Bengaluru, Karnataka, India"
+  - "Hyderabad, Telangana, India"
+
+posted_within_hours: 24
+
+sources:
+  linkedin: true
+  indeed: true
+  naukri: true
+
+max_pages: 3
+request_delay_seconds: 2.0
+
+title_blocklist:
+  - "intern"
+  - "internship"
+
+experience_filter:
+  enabled: true
+  max_years: 2
+  include_title_keywords:
+    ["sde-1", "sde 1", "sde i", "sde-i", "sde1", "junior", "jr.", "jr ",
+     "associate", "graduate", "trainee", "entry level", "entry-level",
+     "fresher", "0-1", "0-2", "1-2", "campus", "engineer 1", "engineer i",
+     "developer 1", "developer i", "new grad", "new graduate", "early career"]
+  exclude_title_keywords:
+    ["senior", "sr.", "sr ", "staff", "lead ", " lead", "principal",
+     "architect", "manager", "director", "head of", "sde-2", "sde 2", "sde2",
+     "sde ii", "sde-3", "sde 3", "sde3", "sde iii", " ii ", " iii ", "vp ", "expert",
+     "sde 4", "sde-4", "sde4", "engineer 2", "engineer 3", "engineer 4",
+     "developer 2", "developer 3", "developer 4", "engineer ii", "engineer iii"]
+  allowed_seniority: ["Entry level", "Associate"]
+  reject_seniority: ["Mid-Senior level", "Director", "Executive"]
+  fetch_seniority: true
+  keep_ambiguous: false
+  max_detail_fetches: 450
+  detail_delay_seconds: 1.0
+
+aws_cert_filter:
+  enabled: true
+  keywords:
+    ["aws certified", "aws certification", "aws certificate",
+     "certified solutions architect", "solutions architect associate",
+     "aws cloud practitioner", "certified developer associate",
+     "certified sysops", "aws certified developer", "aws certified solutions"]
+  title_hints:
+    ["aws", "cloud", "devops", "sre", "site reliability", "infrastructure",
+     "platform", "kubernetes", "terraform", "solutions architect", "cloudops"]
+
+companies:
+  enabled: true
+  nvidia: true
+  target: true
+  intel: true
+  adobe: true
+  amazon: true
+  microsoft: true
+  ti: true
+  greenhouse: true
+  lever: true
+  ebay: true
+  qualcomm: true
+  location_filter: ["bengaluru", "bangalore", "hyderabad"]
+  workday_country: "India"
+  microsoft_location: "India"
+  qualcomm_location: "India"
+  keywords: ["software engineer", "python", "backend", "c++", "aws", "cloud"]
+  max_per_company: 60
+
+boards:
+  enabled: true
+  remoteok: true
+  remotive: true
+  wellfound: true
+  yc: true
+  remote_regions: ["india", "asia", "worldwide", "anywhere", "global"]
+  keywords: ["software engineer", "python", "backend", "developer", "sde"]
+  max_per_board: 60
+
+# Per-person tracker write. Keep false for extra profiles so 10 people don't all
+# dump into the one shared /ui Job Tracker; the email digest is the deliverable.
+write_to_tracker: true

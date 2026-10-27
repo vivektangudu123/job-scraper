@@ -1,92 +1,141 @@
-# Deploying the scraper to run daily, remotely (GitHub Actions + Docker)
+# Deploying Dossier + the scraper
 
-This runs the scraper **once a day on GitHub's servers** inside a Docker container
-and **emails you the digest**. No machine of yours needs to be on. It's free for
-this workload (public or private repo).
+Two processes, one repository:
 
-> **Mode: email-only.** The remote run does *not* touch your local `/ui` Job
-> Tracker dashboard (that lives on your Mac). You review new jobs from the daily
-> email. `WRITE_TO_TRACKER=false` is baked into the image for this reason.
+- **Dossier** (Next.js + PostgreSQL): the review queue, profile, drafts.
+- **The scraper** (Python): runs on a schedule, posts new postings to Dossier,
+  emails the digest. It can run as a GitHub Action, a cron job, or a container.
 
-## How it works
+The human loop means neither process needs an employer-facing credential.
+There is nothing to "auto-apply" and no mail is sent to employers by either.
 
-| Piece | Role |
-|-------|------|
-| `Dockerfile` | Builds the scraper into a container image. |
-| `.github/workflows/daily-scrape.yml` | Runs the container daily at **03:00 UTC = 08:30 IST**. |
-| `data/seen_jobs.json` | The "new jobs only" memory. The workflow **commits it back** to the repo after each run, so tomorrow only shows genuinely new postings. |
-| GitHub **Secrets** | Your SMTP credentials, injected at runtime (never stored in the repo). |
+## 1. Run Dossier on a server
 
-The digest HTML is also uploaded as a workflow **artifact** (14-day retention) for debugging.
-
-## One-time setup
-
-### 1. Put this project in a GitHub repo
-
-Your existing `data/seen_jobs.json` (~2000 already-seen jobs) is now tracked on
-purpose, so seeding it avoids a giant first email:
+The production image reads all configuration from the environment at start.
 
 ```bash
-cd /Users/vivek/Desktop/projects/scrapper
-git init
-git add .
-git commit -m "Job scraper: daily GitHub Actions deploy"
-gh repo create job-scraper --private --source=. --push
-# (or create a repo in the GitHub UI and `git remote add origin ... && git push -u origin main`)
+git clone <this repo> && cd scrapper
+cp .env.example .env
+# edit .env: DOSSIER_PASSWORD, DOSSIER_SECRET, DATABASE_URL, DOSSIER_AI_KEY,
+# SCRAPER_TOKEN, DOSSIER_PUBLIC_URL
+
+docker build --target production -t dossier .
+docker run -d --name dossier --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 \
+  --env-file .env \
+  -v dossier-data:/data \
+  dossier
 ```
 
-`.env`, `venv/`, and the rest of `data/` stay ignored — only `seen_jobs.json` is committed.
+`docker/start.sh` runs `prisma migrate deploy`, the idempotent seed, then the
+server. Put a TLS reverse proxy (Caddy, nginx, Traefik) in front of
+`127.0.0.1:3000`; set `DOSSIER_PUBLIC_URL=https://your.host` so Google's OAuth
+redirect and the scraper link use the right address.
 
-### 2. Add your email credentials as repository Secrets
+Use a managed PostgreSQL (Neon, Supabase, RDS) or a Postgres container on the
+same host. `DATABASE_URL` must be a `postgresql://` URL reachable from the
+container. Keep `DOSSIER_DATA_DIR=/data` and mount it: backups and exports are
+written there.
 
-In the repo: **Settings → Secrets and variables → Actions → New repository secret.**
-Add each of these (values come from your local `.env`):
+The server needs `DOSSIER_AI_KEY` for the Claude draft step. It is read from
+the environment on first use, or saved encrypted from **Settings → AI provider**.
+`DOSSIER_AI_PROVIDER=anthropic` and `DOSSIER_AI_MODEL=claude-sonnet-5` are the
+defaults in `.env.example`.
 
-| Secret | Example |
-|--------|---------|
-| `SMTP_HOST` | `smtp.gmail.com` |
-| `SMTP_PORT` | `587` |
-| `SMTP_USER` | `your.gmail@gmail.com` |
-| `SMTP_PASS` | your 16-char Gmail **App Password** (spaces removed) |
-| `EMAIL_FROM` | `your.gmail@gmail.com` |
-| `EMAIL_TO` | `rajni.sethi@optimizedelectrotech.com` |
+### Compose alternative
 
-> Gmail App Password: enable 2-Step Verification, then
-> https://myaccount.google.com/apppasswords. If email isn't configured the run
-> still succeeds — it just skips sending and keeps the digest as an artifact.
-
-### 3. Test it now
-
-**Actions** tab → **Daily job scrape** → **Run workflow** (the `workflow_dispatch`
-button). Watch the logs; you should get an email within ~20 minutes (the run is
-slow because of polite request delays + LinkedIn detail fetches).
-
-After that it runs itself every day at 08:30 IST.
-
-## Changing things
-
-- **Time of day:** edit the `cron:` line in `.github/workflows/daily-scrape.yml`
-  (it's UTC — subtract 5h30m from your IST target).
-- **Keywords / cities / sources / filters:** edit `config.yaml` and push. No image
-  rebuild needed on your side — the workflow rebuilds each run.
-- **Stop the daily run:** disable the workflow in the Actions tab (or delete the
-  cron line and keep only `workflow_dispatch` for manual runs).
-
-## Run the container locally (same image the cloud uses)
+`compose.yml` is the development stack (hot reload, Postgres, optional Ollama
+and Prisma Studio). For a personal server it also works:
 
 ```bash
-docker build -t jobscraper:latest .
+docker compose up -d --build db app
+```
+
+Do not expose the dev image to the internet without TLS and a proxy. Build the
+production target for anything beyond a trusted LAN.
+
+## 2. Point the scraper at it
+
+On the server or in GitHub Actions, the scraper needs:
+
+| Variable | Value |
+|----------|-------|
+| `DOSSIER_URL` | `https://your.host` (no trailing slash) |
+| `SCRAPER_TOKEN` | the same 32+ character token as Dossier's `.env` |
+| `SMTP_*`, `EMAIL_FROM`, `EMAIL_TO` | digest email (optional) |
+
+A token can be generated with `openssl rand -hex 32`.
+
+### GitHub Actions (daily)
+
+`.github/workflows/daily-scrape.yml` builds `scraper/` and runs every profile at
+03:00 UTC. Set the repository secrets once:
+
+```bash
+gh secret set DOSSIER_URL --body "https://your.host"
+gh secret set SCRAPER_TOKEN --body "$(openssl rand -hex 32)"   # then set the same value on the server
+gh secret list
+```
+
+The existing `SMTP_*` and `EMAIL_*` secrets are reused. If `DOSSIER_URL` or
+`SCRAPER_TOKEN` is missing, the scrape still runs and emails; it just skips the
+Review queue. The workflow commits updated seen-lists back to the repo, so the
+next run only reports genuinely new postings.
+
+GitHub's runners cannot reach `localhost`. If Dossier runs on your laptop,
+either use the local schedule below or expose it through a tunnel; a tunnel
+that is down simply means the push is skipped, never an auto-apply.
+
+`DOSSIER_AI_KEY` is a secret of the Dossier server, not of the scraper job. If
+you deploy Dossier through a platform that reads GitHub secrets, add it there
+as `DOSSIER_AI_KEY`; otherwise put it in the server's `.env`.
+
+### Local schedule (macOS)
+
+```bash
+cd scraper
+./install_schedule.sh          # daily at 08:30, runs run.py --all
+./run_daily.sh                 # run once now
+./install_schedule.sh uninstall
+```
+
+Logs: `scraper/data/cron.log`. The schedule uses `scraper/venv`, the root
+`.env`, and posts to `http://localhost:3000` from `DOSSIER_URL`.
+
+### One-off container
+
+```bash
+docker build -t jobscraper ./scraper
 docker run --rm \
-  -e SMTP_HOST -e SMTP_PORT -e SMTP_USER -e SMTP_PASS -e EMAIL_FROM -e EMAIL_TO \
-  -v "$PWD/data:/app/data" \
-  jobscraper:latest
+  -e DOSSIER_URL=https://your.host \
+  -e SCRAPER_TOKEN=... \
+  -e SMTP_HOST -e SMTP_PORT -e SMTP_USER -e SMTP_PASS -e EMAIL_FROM \
+  -v "$PWD/scraper/data:/app/data" \
+  jobscraper
 ```
 
-## Notes / caveats
+## 3. Verify a deployment
 
-- **Microsoft careers** sometimes fails with an SSL hostname-mismatch from cloud
-  IPs; the run degrades gracefully and everything else continues (many Microsoft
-  roles still arrive via LinkedIn).
-- The seen-list commit is tagged `[skip ci]` so it doesn't trigger another run.
-- Because state is committed back, the repo gets one small commit per day. That's
-  the standard pattern for a stateful scheduled scraper.
+```bash
+curl https://your.host/api/health
+# 200 means the app and database are up.
+
+curl -X POST https://your.host/api/scraper/jobs \
+  -H "Authorization: Bearer $SCRAPER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"profile":"smoke","jobs":[{"title":"Test","company":"Test","url":"https://example.com/job/1"}]}'
+# {"received":1,"added":1,...} then the posting appears on Review.
+```
+
+Reject the test posting afterwards; rejected postings do not come back.
+
+## Security checklist
+
+- `DOSSIER_PASSWORD` is an argon2id hash, never the password. Change it with
+  `yarn hash-password` (or the production image's `hash-password` command).
+- `DOSSIER_SECRET` is at least 32 random characters and backed up: it decrypts
+  saved API keys. Rotating it signs everyone out and requires re-entering keys.
+- `SCRAPER_TOKEN` is long and unique; rotate it in both places at once.
+- Serve over HTTPS. Keep the database port closed to the internet.
+- Dossier has one user and no account system: anyone with the password can read
+  every application. Keep backups of `DOSSIER_DATA_DIR`.

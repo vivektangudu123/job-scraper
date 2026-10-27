@@ -1,17 +1,23 @@
-# Keep the build context small and the image clean.
-venv/
-.venv/
-data/
-.ui/
-.git/
-.github/
-__pycache__/
-**/__pycache__/
-*.pyc
-.env
-*.md
-*.log
-.DS_Store
-com.optimized.jobscraper.plist
-install_schedule.sh
-run_daily.sh
+.git
+.github
+.next
+node_modules
+src/generated
+.env*
+npm-debug.log*
+Dockerfile
+.dockerignore
+# Not part of the app: planning docs, the legacy UI and the Python scraper
+# (which has its own image, built from scraper/).
+docs
+site
+_site
+design
+coverage
+playwright-report
+test-results
+e2e/.auth
+data
+.ui
+scraper
+.claude
