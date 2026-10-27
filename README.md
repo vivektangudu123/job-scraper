@@ -27,7 +27,8 @@ Dossier Review queue  ── you approve a posting ──►  Claude draft
 
 ## Quick start (local, no Docker)
 
-Requirements: Node 20+ (24 recommended), Yarn 4, Python 3.11+, PostgreSQL 16+.
+Requirements: Node 20+ (24 recommended), Yarn 4 (`corepack enable`, or
+`npm i -g @yarnpkg/cli-dist@4.18.1`), Python 3.11+, PostgreSQL 16+.
 
 ```bash
 # 1. Environment

@@ -76,6 +76,26 @@ describe("deleteApplication (E9-5)", () => {
   });
 
 
+  it("sends a scraped draft back to Review when its unapproved application is deleted", async () => {
+    await prisma().scrapedJob.create({
+      data: {
+        id: "scraped-1",
+        dedupeKey: "dedupe-1",
+        title: "Software Engineer",
+        status: "DRAFTED",
+        applicationId: "app-1",
+      },
+    });
+
+    await deleteApplication({ id: "app-1" });
+
+    expect(await prisma().scrapedJob.findUniqueOrThrow({ where: { id: "scraped-1" } })).toMatchObject({
+      status: "PENDING",
+      applicationId: null,
+      error: null,
+    });
+  });
+
   it("says so when it's already gone", async () => {
     await deleteApplication({ id: "app-1" });
     expect(await deleteApplication({ id: "app-1" })).toEqual({ ok: false, error: "That application no longer exists." });

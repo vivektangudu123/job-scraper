@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { ScrapedJobStatus } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
 import { cancelApplicationJobs } from "@/lib/jobs/runner";
 import { prisma } from "@/lib/prisma";
@@ -38,7 +39,15 @@ export const setArchived = action(z.object({ id: z.string().min(1), archived: z.
  */
 export const deleteApplication = action(z.object({ id: z.string().min(1) }), async ({ id }) => {
   await cancelApplicationJobs(id);
-  const { count } = await prisma.application.deleteMany({ where: { id } });
+  const { count } = await prisma.$transaction(async (tx) => {
+    // A draft that was never approved goes back to Review, so it can be
+    // written again; the delete would otherwise leave it DRAFTED and unlinked.
+    await tx.scrapedJob.updateMany({
+      where: { applicationId: id, status: ScrapedJobStatus.DRAFTED },
+      data: { status: ScrapedJobStatus.PENDING, applicationId: null, error: null, reviewedAt: null },
+    });
+    return tx.application.deleteMany({ where: { id } });
+  });
   if (count === 0) throw new ActionError(GONE);
   refreshEverything();
   return null;
