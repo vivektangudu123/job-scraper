@@ -16,7 +16,7 @@ CONFIG_FILE = ROOT / "config.yaml"
 PROFILES_DIR = ROOT / "profiles"
 # The merged repo keeps one .env at the root so Dossier and the scraper share
 # SMTP / Dossier settings. A scraper-local .env still wins when present.
-ENV_FILES = (REPO_ROOT / ".env", ROOT / ".env")
+ENV_FILES = (ROOT / ".env", REPO_ROOT / ".env")
 # Where the legacy Frictionless job-tracker keeps its data (repo root).
 TRACKER_DATA_FILE = REPO_ROOT / ".ui" / "storage" / "job-tracker" / "data" / "data.json"
 # Legacy single-user paths (still used when run without a profile).
@@ -104,10 +104,11 @@ def digest_file_for(slug: str) -> Path:
 
 
 def load_env() -> None:
-    """Load the repo-root .env, then a scraper-local one if it exists.
+    """Load a scraper-local .env first, then the repo-root one.
 
     Values already in the process environment win, so Docker/GitHub Actions
-    secrets are not overridden by a committed-by-accident .env file.
+    secrets are not overridden by a committed-by-accident .env file; a
+    scraper-local file wins over the shared root file.
     """
     for env_file in ENV_FILES:
         if env_file.exists():
