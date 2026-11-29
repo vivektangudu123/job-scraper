@@ -48,7 +48,7 @@ _SHORT_YEARS_RE = re.compile(
 )
 
 # Senior titles that contain junior-sounding words ("Associate Director", "AVP")
-# or compact level tokens ("SDEII") — enforced regardless of YAML config.
+# or compact/company level tokens ("SDEII", "SMTS", "MTS 2", "Intermediate").
 _HARD_SENIOR_TOKENS = (
     "associate director",
     "associate vice president",
@@ -62,6 +62,30 @@ _HARD_SENIOR_TOKENS = (
     "sdeii",
     "sdeiii",
     "sdeiv",
+    "intermediate",
+    "smts",
+    "pmts",
+    "lmts",
+    "mts 2",
+    "mts-2",
+    "mts ii",
+    "mts 3",
+    "mts-3",
+    "mts iii",
+    "mts 4",
+    "distinguished",
+    "fellow",
+    "l3",
+    "l4",
+    "l5",
+    "l6",
+    "ic3",
+    "ic4",
+    "ic5",
+)
+
+_BOARD_SOURCES = frozenset(
+    {"linkedin", "indeed", "naukri", "remoteok", "remotive", "wellfound", "yc"}
 )
 
 
@@ -193,7 +217,13 @@ def evaluate(job: Job, cfg: dict, fetch_detail=None) -> tuple[bool, str]:
         if yrs is not None:
             return (yrs <= max_years), f"desc needs {yrs}y"
 
-    # Couldn't confirm the level.
+    # Couldn't confirm the level from explicit years.
     if senior_title:
         return False, senior_title
+    # Curated company portals (Greenhouse, Lever, Amazon, TI, Workday) often write
+    # skill-based rubrics on entry/L1-L2 roles without stating "X years". Allow
+    # keeping those non-senior roles while keeping open job boards strict.
+    is_company_portal = bool(job.source) and job.source.lower() not in _BOARD_SOURCES
+    if is_company_portal and ef.get("keep_ambiguous_companies", False):
+        return True, "company role (no yrs stated)"
     return bool(ef.get("keep_ambiguous", False)), "unconfirmed"

@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import asdict, dataclass
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 SOURCE_LABELS: dict[str, str] = {
     "linkedin": "LinkedIn",
@@ -31,6 +32,23 @@ _LINKEDIN_JOB_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Query parameters that uniquely identify a posting (e.g. Greenhouse ?gh_jid=,
+# Indeed ?jk=, career portals ?jobId= / ?reqId=) and MUST NOT be stripped.
+_IDENTITY_QUERY_KEYS = frozenset(
+    {
+        "gh_jid",
+        "jk",
+        "jobid",
+        "job_id",
+        "jid",
+        "reqid",
+        "req_id",
+        "requisitionid",
+        "postingid",
+        "id",
+    }
+)
+
 
 def source_label(source: str) -> str:
     """Human-friendly display name for a source key."""
@@ -45,13 +63,34 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").strip().lower())
 
 
+def _strip_tracking_params(url: str) -> str:
+    """Strip tracking query params while preserving job-identifying params like `gh_jid` and `jk`."""
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return raw.split("?")[0].rstrip("/")
+
+    kept = [
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=False)
+        if k.lower() in _IDENTITY_QUERY_KEYS and v.strip()
+    ]
+    kept.sort(key=lambda kv: kv[0].lower())
+    clean_path = parts.path.rstrip("/")
+    clean_query = urlencode(kept)
+    return urlunsplit((parts.scheme, parts.netloc, clean_path, clean_query, ""))
+
+
 @dataclass
 class Job:
     title: str
     company: str
     location: str
     url: str
-    source: str  # e.g. "linkedin" | "amazon" | "ti" | "remoteok"
+    source: str  # e.g. "linkedin" | "amazon" | "ti" | "greenhouse" | "remoteok"
     posted: str = ""  # ISO date or human string if available
     # keyword/location that surfaced this job (for the digest)
     matched_query: str = ""
@@ -62,8 +101,8 @@ class Job:
     detail_url: str = ""  # API URL to fetch the JD if not already populated
 
     def raw_clean_url(self) -> str:
-        """Strip query params and trailing slash without host/slug canonicalization."""
-        return (self.url or "").split("?")[0].rstrip("/")
+        """Strip tracking params (preserving job ID params like ?gh_jid=) without host rewriting."""
+        return _strip_tracking_params(self.url)
 
     def clean_url(self) -> str:
         """Strip tracking query params and canonicalize LinkedIn URLs by job ID."""
@@ -82,7 +121,7 @@ class Job:
         return hashlib.sha1(base.encode("utf-8")).hexdigest()[:16]
 
     def legacy_dedupe_key(self) -> str:
-        """Pre-canonicalization key so historical seen_jobs.json entries still match."""
+        """Pre-canonicalization key so historical LinkedIn path URLs in seen_jobs.json still match."""
         base = self.raw_clean_url() or self._fallback_basis()
         return hashlib.sha1(base.encode("utf-8")).hexdigest()[:16]
 

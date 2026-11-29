@@ -438,7 +438,6 @@ GREENHOUSE = [
     {"token": "databricks", "name": "Databricks"},
     {"token": "gitlab", "name": "GitLab"},
     {"token": "twilio", "name": "Twilio"},
-    {"token": "postman", "name": "Postman"},
     {"token": "rubrik", "name": "Rubrik"},
     {"token": "stripe", "name": "Stripe"},
     {"token": "mongodb", "name": "MongoDB"},
@@ -446,18 +445,18 @@ GREENHOUSE = [
     {"token": "coinbase", "name": "Coinbase"},
     {"token": "airbnb", "name": "Airbnb"},
     {"token": "cloudflare", "name": "Cloudflare"},
-    {"token": "dropbox", "name": "Dropbox"},
-    {"token": "robinhood", "name": "Robinhood"},
-    {"token": "reddit", "name": "Reddit"},
-    {"token": "pinterest", "name": "Pinterest"},
-    {"token": "lyft", "name": "Lyft"},
-    {"token": "asana", "name": "Asana"},
     {"token": "figma", "name": "Figma"},
-    {"token": "affirm", "name": "Affirm"},
-    {"token": "gusto", "name": "Gusto"},
-    {"token": "flexport", "name": "Flexport"},
     {"token": "anthropic", "name": "Anthropic"},
-    {"token": "discord", "name": "Discord"},
+    # Active Bengaluru / Hyderabad / Remote-India engineering boards:
+    {"token": "zscaler", "name": "Zscaler"},
+    {"token": "purestorage", "name": "Pure Storage"},
+    {"token": "okta", "name": "Okta"},
+    {"token": "razorpaysoftwareprivatelimited", "name": "Razorpay"},
+    {"token": "groww", "name": "Groww"},
+    {"token": "harnessinc", "name": "Harness"},
+    {"token": "coupang", "name": "Coupang"},
+    {"token": "elastic", "name": "Elastic"},
+    {"token": "toast", "name": "Toast"},
 ]
 
 # ── Lever public boards (https://api.lever.co/v0/postings/<token>) ───────────
@@ -496,7 +495,7 @@ def _lever_search(conf: dict, cfg: dict, loc_filter: list[str]) -> list[Job]:
         if loc_filter and not any(f in low for f in loc_filter):
             continue
         title = j.get("text", "")
-        if not any(t in title.lower() for t in _GH_ENG_TERMS):
+        if not _is_eng_role(title):
             continue
         desc = j.get("descriptionPlain", "") or _strip_tags(j.get("description", ""))
         jobs.append(
@@ -524,12 +523,16 @@ _GH_ENG_TERMS = (
     "cloud", "infrastructure", "platform", "network", "security", "solutions architect",
 )
 
-# Non-engineering roles that often surface on broad keyword searches (Amazon, Workday).
+# Non-engineering roles that often surface on broad keyword searches (Amazon, Workday, Greenhouse).
 _NON_ENG_TERMS = (
     "recruiter", "recruiting", "talent acquisition", "human resources",
-    "account manager", "account executive", "sales ", "business analyst",
-    "financial analyst", "marketing", "customer service", "warehouse",
-    "logistics", "procurement", "legal", "counsel", "payroll", "tax ",
+    "account manager", "account executive", "sales ", "sales engineer", "pre-sales", "presales",
+    "business analyst", "business systems", "financial analyst", "marketing",
+    "customer service", "customer success", "technical support", "support engineer",
+    "escalation engineer", "platform support", "servicenow", "gtm ",
+    "technical services", "solutions consultant", "implementation consultant",
+    "people operations", "people systems", "systems administrator",
+    "warehouse", "logistics", "procurement", "legal", "counsel", "payroll", "tax ",
 )
 
 
@@ -561,15 +564,16 @@ def _greenhouse_search(conf: dict, cfg: dict, loc_filter: list[str]) -> list[Job
         if loc_filter and not any(f in low for f in loc_filter):
             continue
         title = j.get("title", "")
-        if not any(t in title.lower() for t in _GH_ENG_TERMS):
+        if not _is_eng_role(title):
             continue
         jid = j.get("id", "")
+        abs_url = j.get("absolute_url", "") or (f"https://job-boards.greenhouse.io/{token}/jobs/{jid}" if jid else "")
         jobs.append(
             Job(
                 title=title,
                 company=conf["name"],
                 location=loc,
-                url=j.get("absolute_url", ""),
+                url=abs_url,
                 source="greenhouse",
                 posted=j.get("first_published", "") or j.get("updated_at", ""),
                 matched_query=f"{title} @ {conf['name']} (Greenhouse)",

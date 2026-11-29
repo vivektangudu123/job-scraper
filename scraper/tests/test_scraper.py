@@ -34,6 +34,14 @@ class ModelsAndDedupeTests(unittest.TestCase):
         # Legacy key preserves pre-canonicalization hash so existing seen_jobs.json still matches
         self.assertNotEqual(j1.legacy_dedupe_key(), j1.dedupe_key())
 
+    def test_greenhouse_gh_jid_and_indeed_jk_params_are_preserved(self):
+        s1 = Job("SWE", "Stripe", "Bengaluru", "https://stripe.com/jobs/search?gh_jid=8358823&gh_src=abc", "greenhouse")
+        s2 = Job("SWE 2", "Stripe", "Bengaluru", "https://stripe.com/jobs/search?gh_jid=8185012&utm_source=x", "greenhouse")
+        self.assertEqual(s1.clean_url(), "https://stripe.com/jobs/search?gh_jid=8358823")
+        self.assertEqual(s2.clean_url(), "https://stripe.com/jobs/search?gh_jid=8185012")
+        self.assertNotEqual(s1.dedupe_key(), s2.dedupe_key())
+        self.assertNotEqual(s1.legacy_dedupe_key(), s2.legacy_dedupe_key())
+
     def test_source_labels_cover_companies_and_boards(self):
         self.assertEqual(source_label("ti"), "Texas Instruments")
         self.assertEqual(source_label("nvidia"), "NVIDIA")
@@ -140,6 +148,19 @@ class ExperienceFilterTests(unittest.TestCase):
         )
         self.assertTrue(keep)
         self.assertEqual(reason, "aws-cert (description)")
+
+    def test_keep_ambiguous_companies_keeps_curated_swe_without_years_but_drops_linkedin_and_intermediate(self):
+        cfg = {
+            **self.cfg,
+            "experience_filter": {**self.cfg["experience_filter"], "keep_ambiguous_companies": True},
+        }
+        gh_job = Job("Software Engineer", "Rubrik", "Bengaluru", "https://rubrik.com/job/1", "greenhouse", description="Strong C++ and distributed systems fundamentals.")
+        li_job = Job("Software Engineer", "Agency", "Bengaluru", "https://www.linkedin.com/jobs/view/123456", "linkedin", description="Strong C++ fundamentals.")
+        mid_job = Job("Intermediate Backend Engineer", "GitLab", "Bengaluru", "https://gitlab.com/job/2", "greenhouse", description="Strong Ruby/Go skills.")
+
+        self.assertEqual(experience.evaluate(gh_job, cfg), (True, "company role (no yrs stated)"))
+        self.assertEqual(experience.evaluate(li_job, cfg), (False, "unconfirmed"))
+        self.assertFalse(experience.evaluate(mid_job, cfg)[0])
 
 
 class DossierAndRunnerTests(unittest.TestCase):
