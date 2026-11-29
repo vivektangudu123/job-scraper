@@ -300,6 +300,43 @@ class CompaniesAndHttpTests(unittest.TestCase):
                 resp = http.get("https://other.example/api", retries=0)
                 self.assertEqual(resp.status_code, 429)
 
+    def test_my_greenhouse_inertia_parser_and_expired_cookie_fallback(self):
+        html_page = (
+            '<html><body><div id="app" data-page="{&quot;component&quot;:&quot;jobs&quot;,'
+            '&quot;props&quot;:{&quot;moreResultsAvailable&quot;:false,&quot;jobPosts&quot;:['
+            '{&quot;id&quot;:8345505,&quot;title&quot;:&quot;Member Of Technical Staff, Datapath Engineering (C,C++)&quot;,'
+            '&quot;companyName&quot;:&quot;Pure Storage&quot;,&quot;urlToken&quot;:&quot;purestorage&quot;,'
+            '&quot;publicUrl&quot;:&quot;https://job-boards.greenhouse.io/purestorage/jobs/8345505&quot;,'
+            '&quot;locations&quot;:[&quot;Bengaluru, KA&quot;],&quot;firstPublished&quot;:&quot;2026-11-28T10:00:00Z&quot;}'
+            ']}}"></div></body></html>'
+        )
+
+        class OkResp:
+            status_code = 200
+            url = "https://my.greenhouse.io/jobs/search"
+            text = html_page
+
+        with (
+            patch.dict("os.environ", {"MY_GREENHOUSE_COOKIE": "_gh_sess=test123"}, clear=False),
+            patch("jobscraper.sources.http.get", return_value=OkResp()),
+        ):
+            found = companies._my_greenhouse_search(["c++"], {"posted_within_hours": 24, "request_delay_seconds": 0})
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].company, "Pure Storage")
+        self.assertTrue(companies._is_eng_role(found[0].title))
+        self.assertEqual(found[0].detail_url, "https://boards-api.greenhouse.io/v1/boards/purestorage/jobs/8345505?content=true")
+
+        class ExpiredResp:
+            status_code = 200
+            url = "https://my.greenhouse.io/users/sign_in"
+            text = "<html>Sign in</html>"
+
+        with (
+            patch.dict("os.environ", {"MY_GREENHOUSE_COOKIE": "expired"}, clear=False),
+            patch("jobscraper.sources.http.get", return_value=ExpiredResp()),
+        ):
+            self.assertEqual(companies._my_greenhouse_search(["c++"], {"request_delay_seconds": 0}), [])
+
 
 if __name__ == "__main__":
     unittest.main()

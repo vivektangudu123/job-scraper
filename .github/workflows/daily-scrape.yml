@@ -49,6 +49,7 @@ jobs:
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           DOSSIER_URL: ${{ secrets.DOSSIER_URL }}
           SCRAPER_TOKEN: ${{ secrets.SCRAPER_TOKEN }}
+          MY_GREENHOUSE_COOKIE: ${{ secrets.MY_GREENHOUSE_COOKIE }}
         run: python run.py --all
 
       - name: Persist seen-lists and retry queue

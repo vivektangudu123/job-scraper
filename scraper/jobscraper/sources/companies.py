@@ -457,6 +457,19 @@ GREENHOUSE = [
     {"token": "coupang", "name": "Coupang"},
     {"token": "elastic", "name": "Elastic"},
     {"token": "toast", "name": "Toast"},
+    # Discovered via my.greenhouse.io India SWE / C++ search:
+    {"token": "instead", "name": "Instead"},
+    {"token": "ethoslife", "name": "Ethos Life"},
+    {"token": "onetrust", "name": "OneTrust"},
+    {"token": "connectwise", "name": "ConnectWise"},
+    {"token": "6sense", "name": "6sense"},
+    {"token": "conviva", "name": "Conviva"},
+    {"token": "solarwinds", "name": "SolarWinds"},
+    {"token": "sonicwall", "name": "SonicWall"},
+    {"token": "alphagrepsecurities", "name": "AlphaGrep"},
+    {"token": "preciselyinternationaljobs", "name": "Precisely"},
+    {"token": "valtech", "name": "Valtech", "eu": True},
+    {"token": "cognite", "name": "Cognite", "eu": True},
 ]
 
 # ── Lever public boards (https://api.lever.co/v0/postings/<token>) ───────────
@@ -521,6 +534,7 @@ _GH_ENG_TERMS = (
     "full stack", "fullstack", "python", "c++", "embedded", "programmer", "sdet",
     "systems", "firmware", "kernel", "devops", "sre", "site reliability",
     "cloud", "infrastructure", "platform", "network", "security", "solutions architect",
+    "member of technical staff", "technical staff", "mts", "datapath",
 )
 
 # Non-engineering roles that often surface on broad keyword searches (Amazon, Workday, Greenhouse).
@@ -553,7 +567,9 @@ def _greenhouse_search(conf: dict, cfg: dict, loc_filter: list[str]) -> list[Job
     """
     token = conf["token"]
     delay = cfg.get("request_delay_seconds", 2.0)
-    url = f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs"
+    api_host = "https://boards-api.eu.greenhouse.io" if conf.get("eu") else "https://boards-api.greenhouse.io"
+    web_host = "https://job-boards.eu.greenhouse.io" if conf.get("eu") else "https://job-boards.greenhouse.io"
+    url = f"{api_host}/v1/boards/{token}/jobs"
     data = http.get_json(url, delay=delay)
     if not data:
         return []
@@ -567,7 +583,7 @@ def _greenhouse_search(conf: dict, cfg: dict, loc_filter: list[str]) -> list[Job
         if not _is_eng_role(title):
             continue
         jid = j.get("id", "")
-        abs_url = j.get("absolute_url", "") or (f"https://job-boards.greenhouse.io/{token}/jobs/{jid}" if jid else "")
+        abs_url = j.get("absolute_url", "") or (f"{web_host}/{token}/jobs/{jid}" if jid else "")
         jobs.append(
             Job(
                 title=title,
@@ -580,6 +596,133 @@ def _greenhouse_search(conf: dict, cfg: dict, loc_filter: list[str]) -> list[Job
                 detail_url=f"{url}/{jid}?content=true" if jid else "",
             )
         )
+    return jobs
+
+
+_INERTIA_PAGE_RE = re.compile(r'data-page="([^"]+)"')
+
+
+def _parse_my_greenhouse_props(body: str) -> dict | None:
+    """Extract Inertia `props` from either a JSON response or an HTML `data-page` attribute."""
+    raw = (body or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("{"):
+        try:
+            return (json.loads(raw) or {}).get("props")
+        except ValueError:
+            return None
+    m = _INERTIA_PAGE_RE.search(raw)
+    if not m:
+        return None
+    try:
+        page_obj = json.loads(html.unescape(m.group(1)))
+        return page_obj.get("props") if isinstance(page_obj, dict) else None
+    except ValueError:
+        return None
+
+
+def _my_greenhouse_search(keywords: list[str], cfg: dict, max_pages: int = 2) -> list[Job]:
+    """Authenticated cross-company search on https://my.greenhouse.io/jobs/search.
+
+    Uses `MY_GREENHOUSE_COOKIE` from `.env` / environment when present. Fetches
+    Inertia's `data-page` payload (avoiding brittle `x-inertia-version` hashes)
+    and attaches the public `boards-api` `detail_url` so the experience filter
+    and Dossier still receive full job descriptions.
+    """
+    import os
+    from ..config import load_env
+
+    load_env()
+    cookie = os.getenv("MY_GREENHOUSE_COOKIE", "").strip()
+    if not cookie:
+        return []
+    if cookie.lower().startswith("cookie:"):
+        cookie = cookie.split(":", 1)[1].strip()
+
+    delay = cfg.get("request_delay_seconds", 2.0)
+    hours = cfg.get("posted_within_hours", 24)
+    date_posted = "within_1_day" if hours <= 24 else "past_five_days"
+    base_url = "https://my.greenhouse.io/jobs/search"
+
+    jobs: list[Job] = []
+    seen_ids: set[str] = set()
+
+    for kw in keywords:
+        for page in range(1, max_pages + 1):
+            params = {
+                "query": kw,
+                "location": "India",
+                "lat": "22.687581",
+                "lon": "79.370366",
+                "location_type": "country",
+                "country_short_name": "IN",
+                "date_posted": date_posted,
+                "page": page,
+            }
+            resp = http.get(
+                base_url,
+                params=params,
+                headers={"Cookie": cookie, "Accept": "text/html,application/xhtml+xml"},
+                retries=1,
+                delay=delay,
+            )
+            if resp is None:
+                break
+            if "/users/sign_in" in (resp.url or "") or resp.status_code in (401, 403):
+                print(
+                    "      ! my.greenhouse.io session cookie expired or invalid — "
+                    "refresh MY_GREENHOUSE_COOKIE in .env (falling back to public boards)"
+                )
+                return jobs
+            if resp.status_code != 200:
+                break
+
+            props = _parse_my_greenhouse_props(resp.text)
+            if not props:
+                break
+            posts = props.get("jobPosts") or []
+            if not posts:
+                break
+
+            for item in posts:
+                jid = str(item.get("id") or "").strip()
+                token = (item.get("urlToken") or "").strip()
+                if not token and item.get("viewJobPath"):
+                    parts = str(item["viewJobPath"]).strip("/").split("/")
+                    if len(parts) >= 2 and parts[0] == "jobs":
+                        token = parts[1]
+                dedupe = f"{token}:{jid}" if (token or jid) else (item.get("publicUrl") or "")
+                if not dedupe or dedupe in seen_ids:
+                    continue
+                seen_ids.add(dedupe)
+
+                public_url = (item.get("publicUrl") or "").strip()
+                if not public_url and token and jid:
+                    public_url = f"https://job-boards.greenhouse.io/{token}/jobs/{jid}"
+                is_eu = ".eu.greenhouse.io" in public_url
+                api_host = "https://boards-api.eu.greenhouse.io" if is_eu else "https://boards-api.greenhouse.io"
+                detail_url = f"{api_host}/v1/boards/{token}/jobs/{jid}?content=true" if (token and jid) else ""
+                locs = ", ".join(item.get("locations") or []) or "India"
+
+                jobs.append(
+                    Job(
+                        title=(item.get("title") or "").strip(),
+                        company=(item.get("companyName") or token).strip(),
+                        location=locs,
+                        url=public_url,
+                        source="greenhouse",
+                        posted=(item.get("firstPublished") or "").strip(),
+                        matched_query=f"{kw} @ MyGreenhouse",
+                        description=(item.get("description") or "").strip(),
+                        detail_url=detail_url,
+                    )
+                )
+
+            if not props.get("moreResultsAvailable"):
+                break
+            time.sleep(delay)
+
     return jobs
 
 
@@ -735,6 +878,13 @@ def scrape_all(cfg: dict) -> list[Job]:
                 found += res
         print(f"      → {len(found)} eng jobs across {len(GREENHOUSE)} boards")
         out += found
+
+        # Authenticated cross-company search on my.greenhouse.io when MY_GREENHOUSE_COOKIE is set.
+        my_gh_raw = _my_greenhouse_search(keywords, cfg)
+        if my_gh_raw:
+            my_gh_kept = [j for j in my_gh_raw if _keep(j)]
+            print(f"  [MyGreenhouse] → {len(my_gh_raw)} raw, {len(my_gh_kept)} matching target locations/roles")
+            out += my_gh_kept
 
     if cc.get("lever"):
         print(f"  [Lever] querying {len(LEVER)} boards ...")

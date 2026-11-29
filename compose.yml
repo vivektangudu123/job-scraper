@@ -50,6 +50,7 @@ services:
     environment:
       DOSSIER_URL: http://app:3000
       SCRAPER_TOKEN: ${SCRAPER_TOKEN:-}
+      MY_GREENHOUSE_COOKIE: ${MY_GREENHOUSE_COOKIE:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
