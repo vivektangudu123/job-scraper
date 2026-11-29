@@ -5,7 +5,8 @@ Two layers:
      junior titles (SDE-1, Junior, Associate, ...).
   2. Detail check — for ambiguous titles (e.g. plain "Software Engineer"),
      a caller-supplied fetch function returns the job's "Seniority level" and
-     description, which we use to confirm or reject.
+     description, which we use to confirm or reject (and persist onto the Job
+     so downstream consumers like Dossier receive the fetched JD).
 """
 from __future__ import annotations
 
@@ -13,24 +14,89 @@ import re
 
 from .models import Job
 
-# Matches a years-of-experience requirement, capturing the LEADING number:
-#   "5+ years", "3-5 years", "2 to 4 years", "minimum 4 years of experience"
-_YEARS_RE = re.compile(
-    r"(\d{1,2})\s*(?:\+|\-\s*\d{1,2}|to\s*\d{1,2})?\s*(?:\+)?\s*years?",
+# Explicit experience-requirement patterns in full job descriptions, avoiding
+# false matches on company history ("over the past 2 years"), degrees
+# ("4-year degree"), or warranties/contracts.
+_EXP_FORWARD_RE = re.compile(
+    r"\b(\d{1,2})\s*(?:\+|[-–]\s*\d{1,2}|\s+to\s+\d{1,2})?\s*(?:\+)?\s*"
+    r"(?:years?|yrs?\.?)\s+"
+    r"(?:of\s+)?"
+    r"(?:[a-z+#/. -]{0,35}?\s+)?"
+    r"(?:experience|exp\b|background|track\s+record)",
     re.IGNORECASE,
+)
+
+_EXP_BACKWARD_RE = re.compile(
+    r"\b(?:experience|exp)\s*(?:of|in|:|-|–|required)?\s*"
+    r"(?:at\s+least\s+|minimum\s+(?:of\s+)?|min\.?\s+)?"
+    r"(\d{1,2})\s*(?:\+|[-–]\s*\d{1,2}|\s+to\s+\d{1,2})?\s*(?:\+)?\s*"
+    r"(?:years?|yrs?\.?)",
+    re.IGNORECASE,
+)
+
+_EXP_MIN_RE = re.compile(
+    r"\b(?:minimum|at\s+least|min\.?)\s+(?:of\s+)?(\d{1,2})\s*\+?\s*(?:years?|yrs?\.?)"
+    r"(?!\s*(?:degree|diploma|bachelor|old|age|warranty))",
+    re.IGNORECASE,
+)
+
+# Fallback for short strings (like job titles: "Software Engineer (1-3 years)").
+_SHORT_YEARS_RE = re.compile(
+    r"\b(\d{1,2})\s*(?:\+|[-–]\s*\d{1,2}|\s+to\s+\d{1,2})?\s*(?:\+)?\s*(?:years?|yrs?\.?)"
+    r"(?!\s*(?:degree|diploma|contract|intern|warranty|old))",
+    re.IGNORECASE,
+)
+
+# Senior titles that contain junior-sounding words ("Associate Director", "AVP")
+# or compact level tokens ("SDEII") — enforced regardless of YAML config.
+_HARD_SENIOR_TOKENS = (
+    "associate director",
+    "associate vice president",
+    "associate vp",
+    "avp",
+    "vice president",
+    "principal associate",
+    "managing associate",
+    "senior associate",
+    "experienced associate",
+    "sdeii",
+    "sdeiii",
+    "sdeiv",
 )
 
 
 def min_years_required(text: str) -> int | None:
-    """Smallest years-of-experience figure mentioned near 'year(s)'.
+    """Smallest years-of-experience figure required in `text`.
 
-    Returns None if no year figure is found. We take the minimum so a posting
-    that says both "2 years" and "5 years" is treated leniently (min = 2).
+    Returns None if no experience figure is found. In full descriptions we
+    match phrases tied to experience/qualifications so incidental numbers like
+    'past 2 years' or '4-year degree' do not mask a '5+ years of experience'
+    requirement.
     """
     if not text:
         return None
-    nums = [int(m.group(1)) for m in _YEARS_RE.finditer(text) if int(m.group(1)) <= 30]
-    return min(nums) if nums else None
+
+    nums: list[int] = []
+    for rx in (_EXP_FORWARD_RE, _EXP_BACKWARD_RE, _EXP_MIN_RE):
+        for m in rx.finditer(text):
+            val = int(m.group(1))
+            if val <= 30:
+                nums.append(val)
+
+    if nums:
+        return min(nums)
+
+    # Short strings (e.g. titles like "SDE (1-2 years)") often omit the word
+    # "experience"; allow bare year ranges there.
+    if len(text.strip()) <= 140:
+        short_nums = [
+            int(m.group(1))
+            for m in _SHORT_YEARS_RE.finditer(text)
+            if int(m.group(1)) <= 30
+        ]
+        return min(short_nums) if short_nums else None
+
+    return None
 
 
 def _title_has(title_low: str, keyword: str) -> bool:
@@ -64,9 +130,9 @@ def evaluate(job: Job, cfg: dict, fetch_detail=None) -> tuple[bool, str]:
         return True, "aws-cert (title)"
 
     # Is the title clearly senior (by keyword or by stated years)? Checked
-    # before the junior keywords so "Senior Associate" is treated as senior.
+    # before the junior keywords so "Senior Associate" / "AVP" is treated as senior.
     senior_title = None
-    for kw in ef.get("exclude_title_keywords", []):
+    for kw in (*_HARD_SENIOR_TOKENS, *ef.get("exclude_title_keywords", [])):
         if _title_has(title, kw):
             senior_title = f"senior title ('{kw.strip()}')"
             break
@@ -75,7 +141,10 @@ def evaluate(job: Job, cfg: dict, fetch_detail=None) -> tuple[bool, str]:
         if ty is not None and ty > max_years:
             senior_title = f"title needs {ty}y"
 
-    # Explicit junior titles (only if not senior) → keep, no fetch needed.
+    # Explicit junior titles (only if not senior) → keep.
+    # Note: if Dossier push is enabled and the job lacks a description, we still
+    # skip unnecessary LinkedIn fetches unless needed, as Dossier can fetch or
+    # use what's available; for ambiguous titles we always save fetched JDs.
     if senior_title is None:
         for kw in ef.get("include_title_keywords", []):
             if _title_has(title, kw):
@@ -91,14 +160,19 @@ def evaluate(job: Job, cfg: dict, fetch_detail=None) -> tuple[bool, str]:
             return False, f"{senior_title} (no cloud hint)"
 
     # Gather the job description + seniority. Prefer what the source already
-    # provided (company APIs); otherwise fetch the detail page (LinkedIn etc.).
+    # provided (company APIs); otherwise fetch the detail page (LinkedIn etc.)
+    # and persist it onto `job` so Dossier gets the full text too.
     text = job.description or ""
     seniority = (job.seniority or "").strip()
-    if not text and fetch_detail:
+    if not text and fetch_detail and ef.get("fetch_seniority", True):
         detail = fetch_detail(job)
         if detail:
             text = detail.get("text", "") or ""
             seniority = seniority or (detail.get("seniority") or "").strip()
+            if text:
+                job.description = text
+            if seniority and not job.seniority:
+                job.seniority = seniority
 
     if text or seniority:
         # AWS-cert requirement overrides everything (kept regardless of level).

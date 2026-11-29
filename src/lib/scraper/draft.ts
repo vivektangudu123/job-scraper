@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { ScrapedJobStatus } from "@/generated/prisma/enums";
 import { ActionError } from "@/lib/action";
 import { AiError } from "@/lib/ai/errors";
@@ -140,6 +141,32 @@ export async function approveScrapedJob(scrapedJobId: string): Promise<string> {
 }
 
 /**
+ * What a rejected posting gives up, matching AgentCandidate's DISMISSED_TRIM:
+ * keeps only dedupeKey, source, title, company and profile so the same posting
+ * never comes back without keeping 100 KB descriptions in the database/backups.
+ */
+export const REJECTED_TRIM = {
+  location: "",
+  salary: "",
+  postedAt: null,
+  url: "",
+  description: "",
+  matchedQuery: "",
+  experienceReason: "",
+  error: null,
+  applicationId: null,
+} satisfies Prisma.ScrapedJobUncheckedUpdateInput;
+
+/** After a restart, a scraped posting left DRAFTING has no job to finish it. */
+export async function resetInterruptedScrapedDrafts(): Promise<number> {
+  const { count } = await prisma.scrapedJob.updateMany({
+    where: { status: ScrapedJobStatus.DRAFTING },
+    data: { status: ScrapedJobStatus.PENDING, error: "Drafting was interrupted. Try again." },
+  });
+  return count;
+}
+
+/**
  * Reject a posting or its draft: its draft, if any, is deleted with its
  * documents, and the same posting won't come back from a later scrape.
  */
@@ -157,7 +184,23 @@ export async function rejectScrapedJob(scrapedJobId: string): Promise<void> {
     if (current.applicationId) await tx.application.deleteMany({ where: { id: current.applicationId } });
     await tx.scrapedJob.update({
       where: { id: scrapedJobId },
-      data: { status: ScrapedJobStatus.REJECTED, applicationId: null, error: null, reviewedAt: new Date() },
+      data: { ...REJECTED_TRIM, status: ScrapedJobStatus.REJECTED, reviewedAt: new Date() },
     });
   });
+}
+
+/**
+ * Rejects multiple pending/drafted scraped postings at once (e.g. "Reject shown"
+ * on Review), skipping any that were already approved in the meantime.
+ */
+export async function rejectScrapedJobs(scrapedJobIds: string[]): Promise<number> {
+  const uniqueIds = [...new Set(scrapedJobIds.filter(Boolean))];
+  let rejected = 0;
+  for (const id of uniqueIds) {
+    const row = await prisma.scrapedJob.findUnique({ where: { id }, select: { status: true } });
+    if (!row || row.status === ScrapedJobStatus.APPROVED || row.status === ScrapedJobStatus.REJECTED) continue;
+    await rejectScrapedJob(id);
+    rejected += 1;
+  }
+  return rejected;
 }

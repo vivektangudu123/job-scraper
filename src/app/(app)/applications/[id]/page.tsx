@@ -90,6 +90,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         followThemeLayout,
         showPhoto,
         archived: application.archivedAt !== null,
+        origin: application.origin,
         awaitingReview: application.awaitingReview,
         nextInterviewAt,
       }}

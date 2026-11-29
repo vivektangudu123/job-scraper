@@ -22,9 +22,11 @@ TRACKER_DATA_FILE = REPO_ROOT / ".ui" / "storage" / "job-tracker" / "data" / "da
 # Legacy single-user paths (still used when run without a profile).
 SEEN_FILE = DATA_DIR / "seen_jobs.json"
 DIGEST_FILE = DATA_DIR / "digest.html"
+PENDING_DOSSIER_FILE = DATA_DIR / "pending_dossier.json"
 # Per-profile state lives under these dirs, keyed by the profile's file stem.
 SEEN_DIR = DATA_DIR / "seen"
 DIGEST_DIR = DATA_DIR / "digests"
+PENDING_DOSSIER_DIR = DATA_DIR / "pending_dossier"
 
 MAX_PROFILES = 10
 
@@ -37,6 +39,7 @@ def _apply_defaults(cfg: dict) -> dict:
     cfg.setdefault("max_pages", 3)
     cfg.setdefault("request_delay_seconds", 2.0)
     cfg.setdefault("title_blocklist", [])
+    cfg.setdefault("seen_retention_days", 90)
     cfg.setdefault("write_to_tracker", True)
     # Env override (used by the remote/Docker run, which is email-only and has no
     # local job-tracker to feed): WRITE_TO_TRACKER=false disables the tracker write.
@@ -101,6 +104,12 @@ def seen_file_for(slug: str) -> Path:
 
 def digest_file_for(slug: str) -> Path:
     return DIGEST_DIR / f"{slug}.html"
+
+
+def pending_dossier_file_for(slug: str | None) -> Path:
+    if slug:
+        return PENDING_DOSSIER_DIR / f"{slug}.json"
+    return PENDING_DOSSIER_FILE
 
 
 def load_env() -> None:

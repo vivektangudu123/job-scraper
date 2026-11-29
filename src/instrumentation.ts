@@ -5,10 +5,13 @@ export async function register() {
     const { checkEnvOnStartup } = await import("@/lib/env");
     checkEnvOnStartup();
 
-    // AI jobs left running by the previous process can't finish (E6-7).
+    // AI jobs left running by the previous process can't finish (E6-7), and
+    // scraped postings left DRAFTING go back to PENDING for retry (SCR-1).
     const { recoverInterruptedJobs } = await import("@/lib/jobs/runner");
+    const { resetInterruptedScrapedDrafts } = await import("@/lib/scraper/draft");
     const { logServerError } = await import("@/lib/log");
     await recoverInterruptedJobs().catch((error: unknown) => logServerError("startup", error));
+    await resetInterruptedScrapedDrafts().catch((error: unknown) => logServerError("scraper startup", error));
 
     // Finished jobs, with what they were given and wrote, are deleted after a while.
     const { startJobSweep } = await import("@/lib/jobs/retention");

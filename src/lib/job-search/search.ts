@@ -152,7 +152,7 @@ export function safeLink(value: string | null | undefined): string {
 }
 
 // Query parameters that only say where a click came from.
-const TRACKING = /^(utm_.*|trackingid|refid|ref|src|source|from|gh_src|lever-source|trk|trkinfo|sid|campaign|cmp|mc_cid|mc_eid|fbclid|gclid|msclkid|originalsubdomain)$/i;
+const TRACKING = /^(utm_.*|trackingid|refid|ref|src|source|from|gh_src|lever-source|trk|trkinfo|sid|campaign|cmp|mc_cid|mc_eid|fbclid|gclid|msclkid|originalsubdomain|position|pagenum)$/i;
 
 /**
  * A link reduced to what identifies the page, so a posting found in Find

@@ -46,6 +46,14 @@ const normal = (value: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+const LINKEDIN_VIEW = /^(?:[a-z]{2,3}\.)?linkedin\.com\/jobs\/view\/(?:[^/?#]*?-)?(\d{6,})(?:[/?#]|$)/i;
+
+function canonicalLink(url: string): string {
+  const key = linkKey(url);
+  const linkedin = LINKEDIN_VIEW.exec(key);
+  return linkedin ? `linkedin.com/jobs/view/${linkedin[1]}` : key;
+}
+
 /**
  * The same idea as the agent's dedupe key: the link without tracking
  * parameters, else company, title and place. It's what stops yesterday's
@@ -59,7 +67,7 @@ export function scrapedDedupeKey(job: {
   externalId: string;
   profile?: string;
 }): string {
-  const link = linkKey(job.url);
+  const link = canonicalLink(job.url);
   const facts = [job.company, job.title, job.location].map(normal);
   // Per profile: two people watching the same posting each get their own row.
   const who = job.profile ?? "";
@@ -102,14 +110,14 @@ export async function ingestScrapedJobs(payload: ScrapePayload): Promise<IngestR
 
   // A posting an application was already made from is done, not new.
   const applications = await prisma.application.findMany({ where: { postingUrl: { not: "" } }, select: { postingUrl: true } });
-  const appliedLinks = new Set(applications.map((application) => linkKey(application.postingUrl)).filter(Boolean));
+  const appliedLinks = new Set(applications.map((application) => canonicalLink(application.postingUrl)).filter(Boolean));
   const existing = await prisma.scrapedJob.findMany({
     where: { dedupeKey: { in: valid.map((job) => job.dedupeKey) } },
     select: { dedupeKey: true },
   });
   const seen = new Set(existing.map((row) => row.dedupeKey));
   const fresh = valid.filter((job) => {
-    const link = linkKey(job.safeUrl);
+    const link = canonicalLink(job.safeUrl);
     if (seen.has(job.dedupeKey) || (link && appliedLinks.has(link))) {
       seen.add(job.dedupeKey);
       return false;

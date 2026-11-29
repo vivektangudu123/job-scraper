@@ -110,7 +110,8 @@ export type ApplicationViewProps = {
     /** The Photo switch (#224); null follows the profile's "Show on resumes". */
     showPhoto: boolean | null;
     archived: boolean;
-    /** A job agent draft not approved yet (#195): it isn't in Applications. */
+    origin?: "MANUAL" | "AGENT" | "SCRAPER";
+    /** A job agent or scraper draft not approved yet (#195, SCR-1): it isn't in Applications. */
     awaitingReview?: boolean;
     /** The next interview, while in Interview (E9-9). */
     nextInterviewAt: Date | null;
@@ -622,8 +623,11 @@ export function ApplicationView({
           <>
             {application.archived && <span className="rounded-full bg-track px-3 py-1.5 text-meta text-muted">Archived</span>}
             {application.awaitingReview && (
-              <Link href="/agent" className="rounded-full bg-warning-surface px-3 py-1.5 text-meta text-warning hover:text-warning">
-                From the job agent · waiting for review
+              <Link
+                href={application.origin === "SCRAPER" ? "/review" : "/agent"}
+                className="rounded-full bg-warning-surface px-3 py-1.5 text-meta text-warning hover:text-warning"
+              >
+                {application.origin === "SCRAPER" ? "From the scraper · waiting for review" : "From the job agent · waiting for review"}
               </Link>
             )}
             <StatusControl id={application.id} status={application.status} interviewAt={application.nextInterviewAt} timeZone={timeZone} />

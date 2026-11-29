@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { ApplicationStatus } from "@/generated/prisma/enums";
+import { ApplicationStatus, ScrapedJobStatus } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
 import { approveCandidate } from "@/lib/agent/draft";
 import { prisma } from "@/lib/prisma";
+import { approveScrapedJob } from "@/lib/scraper/draft";
 
 import { statusInfo } from "./status";
 import { applyStatusChange, undoStatusChange } from "./status-changes";
@@ -27,10 +28,15 @@ function refreshEverything() {
 export const setStatus = action(
   z.object({ id: z.string().min(1), to: z.enum(ApplicationStatus) }),
   async ({ id, to }, { toast }) => {
-    // An agent draft still waiting for review is approved by moving it on: it's being pursued (#195).
+    // An agent or scraper draft still waiting for review is approved by moving it on: it's being pursued (#195, SCR-1).
     if (to !== ApplicationStatus.DRAFT) {
       const pending = await prisma.agentCandidate.findFirst({ where: { applicationId: id, application: { awaitingReview: true } }, select: { id: true } });
       if (pending) await approveCandidate(pending.id);
+      const pendingScraped = await prisma.scrapedJob.findFirst({
+        where: { applicationId: id, status: ScrapedJobStatus.DRAFTED, application: { awaitingReview: true } },
+        select: { id: true },
+      });
+      if (pendingScraped) await approveScrapedJob(pendingScraped.id);
     }
     const result = await applyStatusChange(prisma, id, to);
     if (result.outcome === "not-found") throw new ActionError(NOT_FOUND);

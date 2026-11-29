@@ -3,8 +3,9 @@ import "server-only";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { ApplicationStatus, DocumentKind } from "@/generated/prisma/enums";
+import { ApplicationStatus, DocumentKind, ScrapedJobStatus } from "@/generated/prisma/enums";
 import { approveCandidate } from "@/lib/agent/draft";
+import { approveScrapedJob } from "@/lib/scraper/draft";
 import { isAiUsable } from "@/lib/ai/config";
 import { profileForPrompt } from "@/lib/ai/tasks/prompt-parts";
 import { scoreFrom } from "@/lib/ai/tasks/score-posting";
@@ -461,10 +462,15 @@ export function createDossierServer(origin: string): McpServer {
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
     async ({ id, status }) => {
-      // A job agent draft waiting for review is approved first, as moving it on the Agent screen does.
+      // A job agent or scraper draft waiting for review is approved first, as moving it on the screen does.
       if (status !== ApplicationStatus.DRAFT) {
         const pending = await prisma.agentCandidate.findFirst({ where: { applicationId: id, application: { awaitingReview: true } }, select: { id: true } });
         if (pending) await approveCandidate(pending.id);
+        const pendingScraped = await prisma.scrapedJob.findFirst({
+          where: { applicationId: id, status: ScrapedJobStatus.DRAFTED, application: { awaitingReview: true } },
+          select: { id: true },
+        });
+        if (pendingScraped) await approveScrapedJob(pendingScraped.id);
       }
       const result = await applyStatusChange(prisma, id, status);
       if (result.outcome === "not-found") return failure("That application no longer exists.");

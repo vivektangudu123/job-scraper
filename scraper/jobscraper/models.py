@@ -3,7 +3,41 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass
+
+SOURCE_LABELS: dict[str, str] = {
+    "linkedin": "LinkedIn",
+    "indeed": "Indeed",
+    "naukri": "Naukri",
+    "nvidia": "NVIDIA",
+    "target": "Target",
+    "intel": "Intel",
+    "adobe": "Adobe",
+    "amazon": "Amazon",
+    "microsoft": "Microsoft",
+    "ti": "Texas Instruments",
+    "greenhouse": "Greenhouse",
+    "lever": "Lever",
+    "ebay": "eBay",
+    "qualcomm": "Qualcomm",
+    "remoteok": "RemoteOK",
+    "remotive": "Remotive",
+    "wellfound": "Wellfound",
+    "yc": "Y Combinator",
+}
+
+_LINKEDIN_JOB_RE = re.compile(
+    r"^https?://(?:[a-z]{2,3}\.)?linkedin\.com/jobs/view/(?:[^/?#]*?-)?(\d{6,})(?:[/?#]|$)",
+    re.IGNORECASE,
+)
+
+
+def source_label(source: str) -> str:
+    """Human-friendly display name for a source key."""
+    key = (source or "").strip().lower()
+    if not key:
+        return "Other"
+    return SOURCE_LABELS.get(key, source.title())
 
 
 def _norm(text: str) -> str:
@@ -17,7 +51,7 @@ class Job:
     company: str
     location: str
     url: str
-    source: str  # "linkedin" | "indeed" | "naukri"
+    source: str  # e.g. "linkedin" | "amazon" | "ti" | "remoteok"
     posted: str = ""  # ISO date or human string if available
     # keyword/location that surfaced this job (for the digest)
     matched_query: str = ""
@@ -27,15 +61,29 @@ class Job:
     seniority: str = ""  # seniority level when the source provides it
     detail_url: str = ""  # API URL to fetch the JD if not already populated
 
-    def clean_url(self) -> str:
-        """Strip tracking query params for a stable identity."""
+    def raw_clean_url(self) -> str:
+        """Strip query params and trailing slash without host/slug canonicalization."""
         return (self.url or "").split("?")[0].rstrip("/")
 
+    def clean_url(self) -> str:
+        """Strip tracking query params and canonicalize LinkedIn URLs by job ID."""
+        raw = self.raw_clean_url()
+        m = _LINKEDIN_JOB_RE.match(raw)
+        if m:
+            return f"https://www.linkedin.com/jobs/view/{m.group(1)}"
+        return raw
+
+    def _fallback_basis(self) -> str:
+        return f"{_norm(self.company)}|{_norm(self.title)}|{_norm(self.location)}"
+
     def dedupe_key(self) -> str:
-        """Stable id: prefer the cleaned URL, else company+title hash."""
-        base = self.clean_url()
-        if not base:
-            base = f"{_norm(self.company)}|{_norm(self.title)}|{_norm(self.location)}"
+        """Stable id: prefer the canonicalized URL, else company+title+location hash."""
+        base = self.clean_url() or self._fallback_basis()
+        return hashlib.sha1(base.encode("utf-8")).hexdigest()[:16]
+
+    def legacy_dedupe_key(self) -> str:
+        """Pre-canonicalization key so historical seen_jobs.json entries still match."""
+        base = self.raw_clean_url() or self._fallback_basis()
         return hashlib.sha1(base.encode("utf-8")).hexdigest()[:16]
 
     def tracker_match_key(self) -> str:
@@ -44,3 +92,11 @@ class Job:
         if url:
             return url
         return f"{_norm(self.company)}|{_norm(self.title)}"
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Job:
+        allowed = {f for f in cls.__dataclass_fields__}
+        return cls(**{k: v for k, v in data.items() if k in allowed})

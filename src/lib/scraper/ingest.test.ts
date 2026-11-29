@@ -18,6 +18,18 @@ describe("scrapedDedupeKey", () => {
     );
   });
 
+  it("canonicalizes LinkedIn URLs across country subdomains, slugs, and position/pageNum params", () => {
+    const fromGuestSearch = {
+      ...job,
+      url: "https://in.linkedin.com/jobs/view/sde-1-security-engineer-at-navi-4435216110?position=1&pageNum=0&refId=abc&trackingId=xyz",
+    };
+    const canonical = {
+      ...job,
+      url: "https://www.linkedin.com/jobs/view/4435216110/",
+    };
+    expect(scrapedDedupeKey(fromGuestSearch)).toBe(scrapedDedupeKey(canonical));
+  });
+
   it("keeps the same posting separate for each profile", () => {
     expect(scrapedDedupeKey(job)).not.toBe(scrapedDedupeKey({ ...job, profile: "amit" }));
   });

@@ -515,7 +515,24 @@ def _strip_tags(s: str) -> str:
 _GH_ENG_TERMS = (
     "engineer", "developer", "software", "sde", "backend", "frontend",
     "full stack", "fullstack", "python", "c++", "embedded", "programmer", "sdet",
+    "systems", "firmware", "kernel", "devops", "sre", "site reliability",
+    "cloud", "infrastructure", "platform", "network", "security", "solutions architect",
 )
+
+# Non-engineering roles that often surface on broad keyword searches (Amazon, Workday).
+_NON_ENG_TERMS = (
+    "recruiter", "recruiting", "talent acquisition", "human resources",
+    "account manager", "account executive", "sales ", "business analyst",
+    "financial analyst", "marketing", "customer service", "warehouse",
+    "logistics", "procurement", "legal", "counsel", "payroll", "tax ",
+)
+
+
+def _is_eng_role(title: str) -> bool:
+    low = (title or "").lower()
+    if any(bad in low for bad in _NON_ENG_TERMS):
+        return False
+    return any(t in low for t in _GH_ENG_TERMS)
 
 
 def _greenhouse_search(conf: dict, cfg: dict, loc_filter: list[str]) -> list[Job]:
@@ -571,6 +588,8 @@ def fetch_greenhouse_detail(job: Job, cfg: dict) -> dict | None:
 
 # ── Orchestration ────────────────────────────────────────────────────────────
 def scrape_all(cfg: dict) -> list[Job]:
+    from concurrent.futures import ThreadPoolExecutor
+
     cc = cfg.get("companies", {})
     if not cc.get("enabled"):
         return []
@@ -579,13 +598,17 @@ def scrape_all(cfg: dict) -> list[Job]:
     per_company = cc.get("max_per_company", 60)
     ms_location = cc.get("microsoft_location", "India")
     workday_country = cc.get("workday_country", "India")
+    eng_only = cc.get("engineering_only", True)
 
     out: list[Job] = []
 
     def _loc_ok(job: Job) -> bool:
         if not loc_filter:
             return True
-        return any(f in job.location.lower() for f in loc_filter)
+        return any(f in (job.location or "").lower() for f in loc_filter)
+
+    def _keep(job: Job) -> bool:
+        return _loc_ok(job) and (not eng_only or _is_eng_role(job.title))
 
     for key, conf in WORKDAY.items():
         if not cc.get(key):
@@ -595,10 +618,13 @@ def scrape_all(cfg: dict) -> list[Job]:
             print(f"  [{conf['name']}] '{kw}' in {workday_country} (Workday) ...")
             try:
                 found += _workday_search(conf, kw, cfg, per_company, workday_country)
+            except http.HostBlockedError as exc:
+                print(f"      ! {conf['name']} circuit-breaker ({exc}) — skipping remaining keywords")
+                break
             except Exception as exc:
                 print(f"      ! {conf['name']} error: {exc}")
-        kept = [j for j in found if _loc_ok(j)]
-        print(f"      → {len(found)} raw, {len(kept)} in target locations")
+        kept = [j for j in found if _keep(j)]
+        print(f"      → {len(found)} raw, {len(kept)} matching target locations/roles")
         out += kept
 
     if cc.get("microsoft"):
@@ -607,10 +633,14 @@ def scrape_all(cfg: dict) -> list[Job]:
             print(f"  [Microsoft] '{kw}' in {ms_location} ...")
             try:
                 found += _microsoft_search(kw, ms_location, cfg, per_company)
+            except http.HostBlockedError as exc:
+                print(f"      ! Microsoft circuit-breaker ({exc}) — skipping remaining keywords")
+                break
             except Exception as exc:
                 print(f"      ! Microsoft error: {exc}")
-        print(f"      → {len(found)} raw")
-        out += found
+        kept = [j for j in found if _keep(j)]
+        print(f"      → {len(found)} raw, {len(kept)} matching target locations/roles")
+        out += kept
 
     if cc.get("amazon"):
         found = []
@@ -618,10 +648,13 @@ def scrape_all(cfg: dict) -> list[Job]:
             print(f"  [Amazon] '{kw}' in India ...")
             try:
                 found += _amazon_search(kw, cfg, per_company)
+            except http.HostBlockedError as exc:
+                print(f"      ! Amazon circuit-breaker ({exc}) — skipping remaining keywords")
+                break
             except Exception as exc:
                 print(f"      ! Amazon error: {exc}")
-        kept = [j for j in found if _loc_ok(j)]
-        print(f"      → {len(found)} raw, {len(kept)} in target locations")
+        kept = [j for j in found if _keep(j)]
+        print(f"      → {len(found)} raw, {len(kept)} matching target locations/roles")
         out += kept
 
     if cc.get("ebay"):
@@ -629,11 +662,18 @@ def scrape_all(cfg: dict) -> list[Job]:
         for kw in keywords:
             print(f"  [eBay] '{kw}' ...")
             try:
-                found += _ebay_search(kw, cfg, per_company)
+                batch = _ebay_search(kw, cfg, per_company)
+                found += batch
+                if not batch:
+                    break
+            except http.HostBlockedError as exc:
+                print(f"      ! eBay circuit-breaker ({exc}) — skipping remaining keywords")
+                break
             except Exception as exc:
                 print(f"      ! eBay error: {exc}")
-        kept = [j for j in found if _loc_ok(j)]
-        print(f"      → {len(found)} raw, {len(kept)} in target locations")
+                break
+        kept = [j for j in found if _keep(j)]
+        print(f"      → {len(found)} raw, {len(kept)} matching target locations/roles")
         out += kept
 
     if cc.get("qualcomm"):
@@ -641,11 +681,18 @@ def scrape_all(cfg: dict) -> list[Job]:
         for kw in keywords:
             print(f"  [Qualcomm] '{kw}' ...")
             try:
-                found += _qualcomm_search(kw, cc.get("qualcomm_location", "India"), cfg, per_company)
+                batch = _qualcomm_search(kw, cc.get("qualcomm_location", "India"), cfg, per_company)
+                found += batch
+                if not batch:
+                    break
+            except http.HostBlockedError as exc:
+                print(f"      ! Qualcomm circuit-breaker ({exc}) — skipping remaining keywords")
+                break
             except Exception as exc:
                 print(f"      ! Qualcomm error: {exc}")
-        kept = [j for j in found if _loc_ok(j)]
-        print(f"      → {len(found)} raw, {len(kept)} in target locations")
+                break
+        kept = [j for j in found if _keep(j)]
+        print(f"      → {len(found)} raw, {len(kept)} matching target locations/roles")
         out += kept
 
     if cc.get("ti"):
@@ -654,32 +701,46 @@ def scrape_all(cfg: dict) -> list[Job]:
             print(f"  [Texas Instruments] '{kw}' in India (Oracle ORC) ...")
             try:
                 found += _ti_search(kw, cfg, per_company)
+            except http.HostBlockedError as exc:
+                print(f"      ! Texas Instruments circuit-breaker ({exc}) — skipping remaining keywords")
+                break
             except Exception as exc:
                 print(f"      ! Texas Instruments error: {exc}")
-        kept = [j for j in found if _loc_ok(j)]
-        print(f"      → {len(found)} raw, {len(kept)} in target locations")
+        kept = [j for j in found if _keep(j)]
+        print(f"      → {len(found)} raw, {len(kept)} matching target locations/roles")
         out += kept
 
     if cc.get("greenhouse"):
+        print(f"  [Greenhouse] querying {len(GREENHOUSE)} boards ...")
         found = []
-        for conf in GREENHOUSE:
-            print(f"  [Greenhouse:{conf['name']}] ...")
+
+        def _one_gh(conf: dict) -> list[Job]:
             try:
-                found += _greenhouse_search(conf, cfg, loc_filter)
+                return _greenhouse_search(conf, cfg, loc_filter)
             except Exception as exc:
                 print(f"      ! Greenhouse {conf['name']} error: {exc}")
-        # _greenhouse_search already filters by location + engineering title.
+                return []
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for res in pool.map(_one_gh, GREENHOUSE):
+                found += res
         print(f"      → {len(found)} eng jobs across {len(GREENHOUSE)} boards")
         out += found
 
     if cc.get("lever"):
+        print(f"  [Lever] querying {len(LEVER)} boards ...")
         found = []
-        for conf in LEVER:
-            print(f"  [Lever:{conf['name']}] ...")
+
+        def _one_lever(conf: dict) -> list[Job]:
             try:
-                found += _lever_search(conf, cfg, loc_filter)
+                return _lever_search(conf, cfg, loc_filter)
             except Exception as exc:
                 print(f"      ! Lever {conf['name']} error: {exc}")
+                return []
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for res in pool.map(_one_lever, LEVER):
+                found += res
         print(f"      → {len(found)} eng jobs across {len(LEVER)} boards")
         out += found
 

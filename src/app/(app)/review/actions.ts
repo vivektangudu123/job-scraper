@@ -7,7 +7,7 @@ import { ScrapedJobStatus } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
 import { findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
 import { prisma } from "@/lib/prisma";
-import { approveScrapedJob, rejectScrapedJob, scrapedDraftJob, scrapedDraftJobKey } from "@/lib/scraper/draft";
+import { approveScrapedJob, rejectScrapedJob, rejectScrapedJobs, scrapedDraftJob, scrapedDraftJobKey } from "@/lib/scraper/draft";
 
 // The Review screen's actions (SCR-1). Every one needs a person: the scraper
 // only fills the queue, and nothing is sent from here.
@@ -52,3 +52,14 @@ export const rejectScrapedPosting = action(z.object({ scrapedJobId: id }), async
   revalidateReview();
   return null;
 });
+
+/** Reject several postings at once (e.g. "Reject shown" after filtering). */
+export const rejectScrapedPostings = action(
+  z.object({ scrapedJobIds: z.array(id).min(1).max(500) }),
+  async ({ scrapedJobIds }, { toast }) => {
+    const count = await rejectScrapedJobs(scrapedJobIds);
+    revalidateReview();
+    toast(count === 1 ? "Rejected 1 posting." : `Rejected ${count} postings. They won't come back.`);
+    return { rejected: count };
+  },
+);
