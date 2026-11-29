@@ -265,6 +265,20 @@ class CompaniesAndHttpTests(unittest.TestCase):
             with self.assertRaises(http.HostBlockedError):
                 http.get("https://blocked.example/jobs", retries=0)
 
+    def test_linkedin_and_429_never_trip_circuit_breaker(self):
+        http.reset_blocked_hosts()
+
+        class Fake429:
+            status_code = 429
+
+        with patch.object(http.session, "get", return_value=Fake429()):
+            for _ in range(4):
+                resp = http.get("https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/1", retries=0)
+                self.assertEqual(resp.status_code, 429)
+            for _ in range(4):
+                resp = http.get("https://other.example/api", retries=0)
+                self.assertEqual(resp.status_code, 429)
+
 
 if __name__ == "__main__":
     unittest.main()

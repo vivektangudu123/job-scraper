@@ -224,9 +224,13 @@ def run(
             if state["fetches"] >= limit:
                 return None
             state["fetches"] += 1
-            if job.source == "linkedin":
-                return linkedin.fetch_detail(job.url, cfg)
-            return companies.fetch_detail(job, cfg)
+            try:
+                if job.source == "linkedin":
+                    return linkedin.fetch_detail(job.url, cfg)
+                return companies.fetch_detail(job, cfg)
+            except Exception as exc:
+                print(f"      ! detail fetch skipped ({job.source}): {exc}")
+                return None
 
         kept, dropped = [], 0
         print(f"Applying experience filter (max {ef.get('max_years', 2)}y)...")

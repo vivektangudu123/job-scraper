@@ -77,7 +77,12 @@ def _workday_search(
             "offset": offset,
             "searchText": search_text,
         }
-        resp = http.get_json_post(url, body, delay=delay)
+        resp = http.get_json_post(
+            url,
+            body,
+            headers={"Origin": conf["host"], "Referer": f"{conf['host']}/{conf['site']}"},
+            delay=delay,
+        )
         if not resp:
             break
         postings = resp.get("jobPostings") or []

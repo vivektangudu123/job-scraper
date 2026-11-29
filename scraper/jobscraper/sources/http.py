@@ -19,7 +19,10 @@ _DEFAULT_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 
-_BLOCK_STATUSES = (401, 403, 406, 429, 500, 502, 503)
+# Only hard auth/WAF blocks trip the circuit breaker — never transient 429 rate limits.
+_BLOCK_STATUSES = (401, 403, 406)
+# Never circuit-break LinkedIn (our primary backbone; transient blocks recover after backoff).
+_NEVER_CIRCUIT_BREAK = ("linkedin.com",)
 _CONSECUTIVE_FAIL_LIMIT = 2
 
 _tls = threading.local()
@@ -64,9 +67,13 @@ def _host_of(url: str) -> str:
         return ""
 
 
+def _exempt_host(host: str) -> bool:
+    return any(host == d or host.endswith("." + d) for d in _NEVER_CIRCUIT_BREAK)
+
+
 def _check_circuit(url: str) -> None:
     host = _host_of(url)
-    if not host:
+    if not host or _exempt_host(host):
         return
     with _lock:
         if _host_failures.get(host, 0) >= _CONSECUTIVE_FAIL_LIMIT:
@@ -75,7 +82,7 @@ def _check_circuit(url: str) -> None:
 
 def _record_outcome(url: str, *, blocked: bool) -> None:
     host = _host_of(url)
-    if not host:
+    if not host or _exempt_host(host):
         return
     with _lock:
         if blocked:
@@ -84,8 +91,8 @@ def _record_outcome(url: str, *, blocked: bool) -> None:
             _host_failures.pop(host, None)
 
 
-def get(url: str, *, params=None, headers=None, timeout=20, retries=1, delay=2.0):
-    """GET with light retry/backoff and per-host circuit breaking."""
+def get(url: str, *, params=None, headers=None, timeout=20, retries=2, delay=2.0):
+    """GET with polite retry/backoff and per-host circuit breaking."""
     _check_circuit(url)
     sess = _get_session()
     last_exc = None
@@ -96,7 +103,9 @@ def get(url: str, *, params=None, headers=None, timeout=20, retries=1, delay=2.0
                 _record_outcome(url, blocked=False)
                 return resp
             if resp.status_code in (403, 429) and attempt < retries:
-                time.sleep(delay * (attempt + 1.5))
+                # Longer backoff on 429 rate limits so LinkedIn recovers cleanly.
+                mult = (attempt + 2.5) if resp.status_code == 429 else (attempt + 1.5)
+                time.sleep(delay * mult)
                 continue
             _record_outcome(url, blocked=resp.status_code in _BLOCK_STATUSES)
             return resp
@@ -121,17 +130,20 @@ def get_json(url: str, *, timeout=20, delay=2.0):
         return None
 
 
-def get_json_post(url: str, body: dict, *, timeout=20, retries=1, delay=2.0):
+def get_json_post(url: str, body: dict, *, headers=None, timeout=20, retries=1, delay=2.0):
     """POST JSON, return parsed dict or None (used by Workday CXS)."""
     _check_circuit(url)
     sess = _get_session()
+    merged_headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if headers:
+        merged_headers.update(headers)
     last_exc = None
     for attempt in range(retries + 1):
         try:
             resp = sess.post(
                 url,
                 json=body,
-                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                headers=merged_headers,
                 timeout=timeout,
             )
             if resp.status_code == 200:
@@ -141,7 +153,7 @@ def get_json_post(url: str, body: dict, *, timeout=20, retries=1, delay=2.0):
                 except ValueError:
                     return None
             if resp.status_code in (403, 429) and attempt < retries:
-                time.sleep(delay * (attempt + 1.5))
+                time.sleep(delay * (attempt + 2))
                 continue
             _record_outcome(url, blocked=resp.status_code in _BLOCK_STATUSES)
             return None

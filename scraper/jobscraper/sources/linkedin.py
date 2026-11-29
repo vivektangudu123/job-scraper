@@ -81,6 +81,7 @@ def scrape(keyword: str, location: str, cfg: dict) -> list[Job]:
 
         cards = BeautifulSoup(resp.text, "html.parser").find_all("li")
         if not cards:
+            time.sleep(delay)
             break
 
         for li in cards:
